@@ -5,6 +5,7 @@ import Modal from "@/components/ui/Modal";
 import SubmissionsModal from "@/components/assignments/SubmissionsModal";
 import { withClass } from "@/lib/activeClass";
 import { useAuth } from "@/context/AuthContext";
+import { fetchMyMarkingAlerts } from "@/lib/plannerApi";
 import { useNotes } from "@/context/NotesContext";
 import Link from "next/link";
 
@@ -31,8 +32,16 @@ function DueLabel({ days }) {
 }
 
 export default function DashboardPage() {
-  const { activeClassId } = useAuth();
-  const { user } = useAuth();
+  const { user, activeClassId, activeClass } = useAuth();
+
+  // Marking streaks this teacher has been flagged for. Nothing emails or
+  // messages them, so the dashboard is the earliest place they can find out.
+  const [markingAlerts, setMarkingAlerts] = useState([]);
+  useEffect(() => {
+    let alive = true;
+    fetchMyMarkingAlerts().then((a) => { if (alive) setMarkingAlerts(a); });
+    return () => { alive = false; };
+  }, []);
   const { notes, totalNotes, isLoading } = useNotes();
   const [assignments, setAssignments] = useState([]);
   // #88: the card used to show only a count; clicking it now lists who
@@ -300,12 +309,41 @@ export default function DashboardPage() {
             <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
             AI-Powered Classroom
           </div>
+          {/*
+            Shown to the teacher, not only to the headmaster.
+
+            A missed-marking streak raised a row the headmaster could see and
+            nothing told the teacher, so the first they knew of it was being
+            asked about it. Placed above the greeting because a teacher who
+            has fallen behind should see that before anything else — and it
+            disappears the moment there is nothing to say.
+          */}
+          {markingAlerts.length > 0 && (
+            <div className="mb-4 px-4 py-3 rounded-xl flex items-start gap-3"
+                 style={{ background: "rgba(251,191,36,0.14)", border: "1px solid rgba(251,191,36,0.4)" }}>
+              <span aria-hidden className="text-lg leading-none">⚠️</span>
+              <div>
+                <p className="text-sm font-semibold text-white">
+                  Daily marking is behind
+                </p>
+                <p className="text-xs text-white/80 mt-0.5">
+                  {markingAlerts[0].missed_days
+                    ? `${markingAlerts[0].missed_days} days without marking.`
+                    : "Marking has been missed for several days."}{" "}
+                  Your headmaster can see this. Catch up from Daily Marking.
+                </p>
+              </div>
+            </div>
+          )}
           <p className="text-white/80 text-sm mb-1">Welcome back,</p>
           <h1 className="text-2xl sm:text-3xl font-bold mb-2" style={{ fontFamily: "var(--font-space-grotesk)" }}>
             {user?.name || ""} 👋
           </h1>
           <p className="text-white/80 text-sm max-w-lg">
-            {user?.class ? `Managing Class ${user.class}${user?.section ? `-${user.section}` : ""}` : ""}
+            {/* The class in the header, not the teacher's primary one. */}
+            {activeClass?.class_name
+              ? `Managing ${activeClass.class_name}${activeClass.sections?.length ? `-${activeClass.sections.join(", ")}` : ""}`
+              : (user?.class ? `Managing Class ${user.class}${user?.section ? `-${user.section}` : ""}` : "")}
             {user?.subject ? ` · ${user.subject}` : ""} &nbsp;·&nbsp;
             <span className="font-semibold text-white">{totalNotes} notes</span>
             {user?.totalStudents != null && (

@@ -96,6 +96,7 @@ async function request(path, options = {}) {
     if (res.status === 401 && !path.includes("/auth/login")) {
       localStorage.removeItem(TOKEN_KEY);
       localStorage.removeItem("swais_faculty_auth");
+      localStorage.removeItem("swais_faculty_session_expires_at");
       if (typeof window !== "undefined") {
         window.location.href = LOGIN_URL;
       }

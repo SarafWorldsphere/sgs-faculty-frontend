@@ -1,15 +1,10 @@
 "use client";
 
 /**
- * AuthContext — Mock Authentication Provider
+ * AuthContext — JWT Authentication Provider
  *
- * Manages login/logout state with localStorage persistence.
- * TODO: Replace with real JWT/session-based auth via FastAPI backend.
- *
- * Expected backend endpoints:
- *   POST /api/auth/login   — returns JWT token + user profile
- *   POST /api/auth/logout  — invalidates the session
- *   GET  /api/auth/me      — returns current user from token
+ * Manages login/logout state with localStorage persistence and an eight-hour
+ * fixed session lifetime.
  */
 
 import { createContext, useContext, useState, useEffect, useCallback } from "react";
@@ -19,15 +14,30 @@ import { clearActiveClass, getActiveClass, setActiveClass } from "@/lib/activeCl
 const AuthContext = createContext(undefined);
 
 const STORAGE_KEY = "swais_faculty_auth";
+const TOKEN_KEY = "swais_faculty_token";
+const SESSION_EXPIRY_KEY = "swais_faculty_session_expires_at";
+const SESSION_DURATION_MS = 8 * 60 * 60 * 1000;
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [sessionExpiresAt, setSessionExpiresAt] = useState(null);
   // Read in the effect below, not during render: localStorage does not exist on
   // the server, and reading it inline would render one value on the server and
   // another on the client.
   const [activeClassId, setActiveClassId] = useState(null);
+
+  const clearSession = useCallback(() => {
+    setUser(null);
+    setError(null);
+    setSessionExpiresAt(null);
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(SESSION_EXPIRY_KEY);
+    clearActiveClass();
+    setActiveClassId(null);
+  }, []);
 
   useEffect(() => {
     async function restoreSession() {
@@ -38,11 +48,36 @@ export function AuthProvider({ children }) {
         const params = new URLSearchParams(window.location.search);
         const urlToken = params.get("token");
         if (urlToken) {
-          localStorage.setItem("swais_faculty_token", urlToken);
+          localStorage.setItem(TOKEN_KEY, urlToken);
+          localStorage.setItem(
+            SESSION_EXPIRY_KEY,
+            String(Date.now() + SESSION_DURATION_MS)
+          );
           // Clean token from URL without triggering a navigation
           const clean = window.location.pathname;
           window.history.replaceState({}, "", clean);
         }
+
+        const token = localStorage.getItem(TOKEN_KEY);
+        if (!token) {
+          localStorage.removeItem(STORAGE_KEY);
+          localStorage.removeItem(SESSION_EXPIRY_KEY);
+          return;
+        }
+
+        // Existing sessions without an expiry predate this feature. Start their
+        // eight-hour window on first load, then preserve it across reloads.
+        const storedExpiry = localStorage.getItem(SESSION_EXPIRY_KEY);
+        const expiresAt =
+          storedExpiry === null
+            ? Date.now() + SESSION_DURATION_MS
+            : Number(storedExpiry);
+        if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+          clearSession();
+          return;
+        }
+        localStorage.setItem(SESSION_EXPIRY_KEY, String(expiresAt));
+        setSessionExpiresAt(expiresAt);
 
         // 2. Show the cached profile straight away so the header does not flash
         const stored = localStorage.getItem(STORAGE_KEY);
@@ -56,33 +91,58 @@ export function AuthProvider({ children }) {
         //    headcount for the selected class, both of which a cached copy can
         //    have stale — a teacher whose classes changed, or a cache written
         //    before the class selector existed.
-        const token = localStorage.getItem("swais_faculty_token");
-        if (token) {
-          const { fetchMe } = await import("@/lib/api");
-          const profile = await fetchMe();
-          if (profile) {
-            setUser(profile);
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
-            // fetchMe drops a selection the teacher has lost access to, so read
-            // it back rather than trusting what we had a moment ago.
-            setActiveClassId(getActiveClass());
-          }
+        const { fetchMe } = await import("@/lib/api");
+        const profile = await fetchMe();
+        if (profile) {
+          setUser(profile);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
+          // fetchMe drops a selection the teacher has lost access to, so read
+          // it back rather than trusting what we had a moment ago.
+          setActiveClassId(getActiveClass());
         }
       } catch {
-        localStorage.removeItem(STORAGE_KEY);
-        localStorage.removeItem("swais_faculty_token");
+        clearSession();
       } finally {
         setIsLoading(false);
       }
     }
 
     restoreSession();
-  }, []);
+  }, [clearSession]);
 
-  /**
-   * Log in with email and password.
-   * TODO: Replace with API call — POST /api/auth/login
-   */
+  useEffect(() => {
+    if (!sessionExpiresAt) return undefined;
+
+    let timeoutId;
+    const enforceExpiry = () => {
+      const remaining = sessionExpiresAt - Date.now();
+      if (remaining > 0) {
+        window.clearTimeout(timeoutId);
+        timeoutId = window.setTimeout(enforceExpiry, remaining);
+        return;
+      }
+
+      // Start server logout while the token is still available, then clear the
+      // local session immediately so the dashboard guard redirects to sign-in.
+      void logoutTeacher();
+      clearSession();
+    };
+    const checkOnReturn = () => {
+      if (document.visibilityState === "visible") enforceExpiry();
+    };
+
+    enforceExpiry();
+    window.addEventListener("focus", enforceExpiry);
+    document.addEventListener("visibilitychange", checkOnReturn);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+      window.removeEventListener("focus", enforceExpiry);
+      document.removeEventListener("visibilitychange", checkOnReturn);
+    };
+  }, [clearSession, sessionExpiresAt]);
+
+  /** Log in with email and password. */
   const login = useCallback(async (email, password) => {
     setIsLoading(true);
     setError(null);
@@ -91,6 +151,9 @@ export function AuthProvider({ children }) {
       const result = await loginTeacher(email, password);
 
       if (result.success) {
+        const expiresAt = Date.now() + SESSION_DURATION_MS;
+        localStorage.setItem(SESSION_EXPIRY_KEY, String(expiresAt));
+        setSessionExpiresAt(expiresAt);
         setUser(result.user);
         localStorage.setItem(STORAGE_KEY, JSON.stringify(result.user));
         return { success: true };
@@ -112,14 +175,8 @@ export function AuthProvider({ children }) {
    */
   const logout = useCallback(async () => {
     await logoutTeacher(); // clears TOKEN_KEY from localStorage
-    setUser(null);
-    setError(null);
-    localStorage.removeItem(STORAGE_KEY);
-    // The selection belongs to the teacher who made it — the next person to log
-    // in on this browser must not inherit it.
-    clearActiveClass();
-    setActiveClassId(null);
-  }, []);
+    clearSession();
+  }, [clearSession]);
 
   const clearError = useCallback(() => setError(null), []);
 

@@ -909,8 +909,25 @@ export default function AssessmentsPage() {
                     <span className="text-xs" style={{ color: "#94A3B8" }}>{formatDate(a.assessment_date)}</span>
                   </div>
 
-                  <h3 className="text-sm font-bold leading-snug mb-1" style={{ color: "#0F172A", fontFamily: "var(--font-space-grotesk)" }}>
-                    {a.title}
+                  {/*
+                    The number beside the title.
+
+                    Two tests set the same day for the same class and subject
+                    showed as identical cards — the title is free text,
+                    pre-filled with the same suggestion, so both read "Weekly
+                    Test — English". The number comes from the system rather
+                    than the name, so it tells them apart whatever the
+                    teacher typed. Older tests have none and read as before.
+                  */}
+                  <h3 className="text-sm font-bold leading-snug mb-1 flex items-start gap-2" style={{ color: "#0F172A", fontFamily: "var(--font-space-grotesk)" }}>
+                    {a.seq_no != null && (
+                      <span className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-md mt-0.5"
+                            style={{ background: "#EEF2FF", color: "#4338CA" }}
+                            title="Numbered automatically for this class and subject">
+                        #{a.seq_no}
+                      </span>
+                    )}
+                    <span className="min-w-0">{a.title}</span>
                   </h3>
                   <div className="flex items-center gap-2 mb-2 flex-wrap">
                     {a.subject && (

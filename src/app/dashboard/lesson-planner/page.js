@@ -347,6 +347,17 @@ function SavedPlans({ plans, onDelete, onLoad }) {
             <p className="text-xs ml-9" style={{ color: "#94A3B8" }}>
               {p.chapter_text} · {p.duration_minutes} period(s) ·{" "}
               {p.created_at ? new Date(p.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : ""}
+              {/*
+                The list now includes plans written by anyone teaching the
+                same class and subject. Only the author can edit one or mark
+                it complete, so a colleague's plan says whose it is rather
+                than looking like the teacher's own.
+              */}
+              {p.is_mine === false && (
+                <> · <span style={{ color: "#6366F1", fontWeight: 600 }}>
+                  by {p.author_name || "a colleague"}
+                </span></>
+              )}
             </p>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
@@ -376,6 +387,7 @@ function SavedPlans({ plans, onDelete, onLoad }) {
 /* ── Main Page ──────────────────────────────────────────────────────── */
 export default function LessonPlannerPage() {
   const [tab,         setTab]         = useState("create");   // "create" | "saved"
+  const [scope,       setScope]       = useState({ classId: null, subjectId: null });
   const [chapter,     setChapter]     = useState("");
   const [chapterName, setChapterName] = useState("");
   const [topic,       setTopic]       = useState("");
@@ -445,7 +457,7 @@ export default function LessonPlannerPage() {
       await fetch(`${API}/api/v1/lesson-plans`, {
         method: "POST",
         headers,
-        body: JSON.stringify({ plan }),
+        body: JSON.stringify({ plan, classId: scope.classId, subjectId: scope.subjectId }),
       });
       setSaved(true);
     } catch {
@@ -604,7 +616,14 @@ export default function LessonPlannerPage() {
 
             <div>
               <label className="block text-xs font-semibold mb-1.5" style={{ color: "#475569" }}>Class / Subject / Chapter *</label>
-              <ChapterPicker onChapterChange={(id, name) => { setChapter(id ? String(id) : ""); setChapterName(name); }} />
+              <ChapterPicker onChapterChange={(id, name, scope) => {
+                setChapter(id ? String(id) : "");
+                setChapterName(name);
+                // Recorded with the plan so colleagues teaching the same
+                // class and subject can read it. Without them the plan
+                // saves unscoped and stays private to its author.
+                setScope(scope || { classId: null, subjectId: null });
+              }} />
             </div>
 
             {/* Topic */}
