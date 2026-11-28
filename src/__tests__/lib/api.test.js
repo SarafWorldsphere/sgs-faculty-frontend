@@ -197,8 +197,14 @@ describe('fetchNotes', () => {
   })
 
   test('throws on API error', async () => {
+    localStorage.setItem('swais_faculty_token', 'expired-token')
+    localStorage.setItem('swais_faculty_auth', JSON.stringify({ name: 'Teacher' }))
+    localStorage.setItem('swais_faculty_session_expires_at', '1800000000000')
     mockFetchError({ detail: 'Unauthorized' }, 401)
     await expect(fetchNotes()).rejects.toThrow()
+    expect(localStorage.getItem('swais_faculty_token')).toBeNull()
+    expect(localStorage.getItem('swais_faculty_auth')).toBeNull()
+    expect(localStorage.getItem('swais_faculty_session_expires_at')).toBeNull()
   })
 })
 

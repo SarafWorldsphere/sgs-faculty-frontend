@@ -39,7 +39,10 @@ function PickerField({ label, options, value, onChange, disabled, placeholder, g
 /**
  * Cascading Class → Subject → Chapter picker.
  * Auto-selects and shows as read-only when only one option exists for a level.
- * Calls onChapterChange(chapterId, chapterLabel) whenever the chapter selection changes.
+ * Calls onChapterChange(chapterId, chapterLabel, scope) whenever the chapter
+ * selection changes. `scope` carries the class and subject the chapter sits
+ * under — the picker already tracks both to build its own dropdowns, and a
+ * caller saving the result needs them to record what the work is for.
  */
 export default function ChapterPicker({ onChapterChange }) {
   const [classes,   setClasses]   = useState([]);
@@ -89,10 +92,12 @@ export default function ChapterPicker({ onChapterChange }) {
     const ch = chapters.find(c => String(c.chapter_id) === String(chapterId));
     onChapterChange(
       chapterId ? Number(chapterId) : "",
-      ch ? (ch.content_title || ch.chapter_name || "") : ""
+      ch ? (ch.content_title || ch.chapter_name || "") : "",
+      { classId: classId ? Number(classId) : null,
+        subjectId: subjectId ? Number(subjectId) : null }
     );
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chapterId]);
+  }, [chapterId, classId, subjectId]);
 
   // min-w-0 on the children: a grid track is sized by its content, so a long
   // chapter name ("Chapter 1 - Natural Resources and Their Use") pushed the

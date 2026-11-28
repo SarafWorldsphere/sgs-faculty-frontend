@@ -136,11 +136,12 @@ function Blank({ q, onWrite }) {
   );
 }
 
-function QuestionRow({ q, busy, onRewrite, onReplace, onDrop, onWrite }) {
+function QuestionRow({ q, busy, onRewrite, onReplace, onDrop, onWrite, onEdit }) {
   const options = q.options ?? [];
   const correct = q.answer_index;
   const text = q.question ?? q.sentence ?? q.statement ?? "";
   const missing = q.pending === true;
+  const [editing, setEditing] = useState(false);
 
   return (
     <div style={{ display: "grid", gridTemplateColumns: "26px minmax(0,1fr) 74px", gap: 10,
@@ -154,7 +155,41 @@ function QuestionRow({ q, busy, onRewrite, onReplace, onDrop, onWrite }) {
           <Blank q={q} onWrite={onWrite} />
         ) : (
           <>
-            <p style={{ margin: "0 0 7px", fontSize: 13, color: "#0F172A" }}>{text}</p>
+            {/*
+              Typed by the teacher, not read-only.
+
+              "Write it yourself" used to turn the blank slot into an empty
+              paragraph: pending went false, the question text was set to ""
+              and the row rendered a <p>. There was no input anywhere on the
+              screen, so a teacher who chose to write the question by hand
+              was left with a numbered gap they could not fill — and with
+              Rewrite unavailable for unsupported types, the paper could not
+              be completed at all.
+
+              An empty question opens straight into a textarea. One that
+              already has text stays as prose until clicked, so the AI's
+              questions still read as a paper rather than as a form.
+            */}
+            {onEdit && (editing || !text.trim()) ? (
+              <textarea
+                autoFocus
+                value={text}
+                onChange={(e) => onEdit({ question: e.target.value })}
+                onBlur={() => setEditing(false)}
+                rows={2}
+                placeholder="Type the question…"
+                style={{ width: "100%", margin: "0 0 7px", fontSize: 13, color: "#0F172A",
+                         border: "1px solid #C7D2FE", borderRadius: 7, padding: "6px 8px",
+                         fontFamily: "inherit", resize: "vertical", outline: "none" }}
+              />
+            ) : (
+              <p
+                onClick={() => onEdit && setEditing(true)}
+                title={onEdit ? "Click to edit" : undefined}
+                style={{ margin: "0 0 7px", fontSize: 13, color: "#0F172A",
+                         cursor: onEdit ? "text" : "default" }}
+              >{text}</p>
+            )}
             {options.length > 0 && (
               <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0,1fr))", gap: 6 }}>
                 {options.map((opt, i) => {
@@ -239,6 +274,11 @@ export default function ReviewStep({
   const writeAt = (index) =>
     onQuestionsChange(questions.map((q, i) => (i === index ? { ...q, pending: false, question: "" } : q)));
 
+  // Any edit the teacher makes to a question, written straight back into the
+  // paper so it prints and saves with their wording.
+  const editAt = (index, patch) =>
+    onQuestionsChange(questions.map((q, i) => (i === index ? { ...q, ...patch } : q)));
+
   // The review list is flat; sections are a view over it. An action needs the
   // index in the flat list, so each rendered question carries it.
   let flat = -1;
@@ -294,6 +334,7 @@ export default function ReviewStep({
                     onReplace={() => act(index, () => onRegenerate?.(index, true))}
                     onDrop={() => dropAt(index)}
                     onWrite={() => writeAt(index)}
+                    onEdit={(patch) => editAt(index, patch)}
                   />
                 );
               })}

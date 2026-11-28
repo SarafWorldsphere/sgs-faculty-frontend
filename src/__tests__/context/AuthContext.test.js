@@ -11,7 +11,7 @@
  */
 
 import React from 'react'
-import { render, screen, act, waitFor } from '@testing-library/react'
+import { render, screen, act, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AuthProvider, useAuth } from '@/context/AuthContext'
 
@@ -19,6 +19,7 @@ import { AuthProvider, useAuth } from '@/context/AuthContext'
 jest.mock('@/lib/api', () => ({
   loginTeacher: jest.fn(),
   logoutTeacher: jest.fn().mockResolvedValue(undefined),
+  fetchMe: jest.fn().mockResolvedValue(null),
 }))
 
 import { loginTeacher, logoutTeacher } from '@/lib/api'
@@ -62,6 +63,11 @@ beforeEach(() => {
   jest.clearAllMocks()
 })
 
+afterEach(() => {
+  jest.useRealTimers()
+  jest.restoreAllMocks()
+})
+
 // ── Initial state ─────────────────────────────────────────────────────────────
 
 describe('Initial state', () => {
@@ -99,6 +105,7 @@ describe('Initial state', () => {
 describe('NAV-04 Session restore from localStorage', () => {
   test('restores user from localStorage on mount', async () => {
     localStorage.setItem('swais_faculty_auth', JSON.stringify(MOCK_USER))
+    localStorage.setItem('swais_faculty_token', 'valid-token')
     renderWithAuth()
     await waitFor(() => {
       expect(screen.getByTestId('user').textContent).toBe('Sandipani Acharya')
@@ -107,6 +114,7 @@ describe('NAV-04 Session restore from localStorage', () => {
 
   test('isAuthenticated is true when session is restored', async () => {
     localStorage.setItem('swais_faculty_auth', JSON.stringify(MOCK_USER))
+    localStorage.setItem('swais_faculty_token', 'valid-token')
     renderWithAuth()
     await waitFor(() => {
       expect(screen.getByTestId('authenticated').textContent).toBe('true')
@@ -115,11 +123,29 @@ describe('NAV-04 Session restore from localStorage', () => {
 
   test('invalid JSON in localStorage is handled gracefully', async () => {
     localStorage.setItem('swais_faculty_auth', 'NOT_VALID_JSON')
+    localStorage.setItem('swais_faculty_token', 'valid-token')
     renderWithAuth()
     await waitFor(() => {
       expect(screen.getByTestId('user').textContent).toBe('null')
       expect(screen.getByTestId('loading').textContent).toBe('false')
     })
+  })
+
+  test('clears a session whose eight-hour expiry has passed', async () => {
+    const now = 1_800_000_000_000
+    jest.spyOn(Date, 'now').mockReturnValue(now)
+    localStorage.setItem('swais_faculty_auth', JSON.stringify(MOCK_USER))
+    localStorage.setItem('swais_faculty_token', 'expired-token')
+    localStorage.setItem('swais_faculty_session_expires_at', String(now - 1))
+    renderWithAuth()
+
+    await waitFor(() => {
+      expect(screen.getByTestId('loading').textContent).toBe('false')
+    })
+    expect(screen.getByTestId('authenticated').textContent).toBe('false')
+    expect(localStorage.getItem('swais_faculty_token')).toBeNull()
+    expect(localStorage.getItem('swais_faculty_auth')).toBeNull()
+    expect(localStorage.getItem('swais_faculty_session_expires_at')).toBeNull()
   })
 })
 
@@ -156,6 +182,40 @@ describe('LG-01 Successful login', () => {
       expect(stored).not.toBeNull()
       expect(JSON.parse(stored).name).toBe('Sandipani Acharya')
     })
+  })
+
+  test('stores an eight-hour expiry after successful login', async () => {
+    const now = 1_800_000_000_000
+    jest.spyOn(Date, 'now').mockReturnValue(now)
+    loginTeacher.mockResolvedValue({ success: true, user: MOCK_USER })
+    renderWithAuth()
+    await waitFor(() => expect(screen.getByTestId('loading').textContent).toBe('false'))
+    await userEvent.click(screen.getByText('Login'))
+    await waitFor(() => {
+      expect(localStorage.getItem('swais_faculty_session_expires_at')).toBe(
+        String(now + 8 * 60 * 60 * 1000)
+      )
+    })
+  })
+
+  test('automatically clears the session after eight hours', async () => {
+    jest.useFakeTimers()
+    loginTeacher.mockResolvedValue({ success: true, user: MOCK_USER })
+    renderWithAuth()
+    await act(async () => {})
+    fireEvent.click(screen.getByText('Login'))
+    await act(async () => {})
+
+    expect(screen.getByTestId('authenticated').textContent).toBe('true')
+    act(() => {
+      jest.advanceTimersByTime(8 * 60 * 60 * 1000)
+    })
+
+    expect(screen.getByTestId('authenticated').textContent).toBe('false')
+    expect(localStorage.getItem('swais_faculty_token')).toBeNull()
+    expect(localStorage.getItem('swais_faculty_auth')).toBeNull()
+    expect(localStorage.getItem('swais_faculty_session_expires_at')).toBeNull()
+    expect(logoutTeacher).toHaveBeenCalledTimes(1)
   })
 
   test('clears any existing error on successful login', async () => {

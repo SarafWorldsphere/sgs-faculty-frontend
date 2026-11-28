@@ -152,3 +152,22 @@ export function fetchCurrentLesson(classId, subjectId) {
     body: JSON.stringify({ class_id: classId, subject_id: subjectId }),
   });
 }
+
+/**
+ * Marking streaks this teacher has been flagged for.
+ *
+ * A missed-marking streak was raised for the headmaster and nobody told the
+ * teacher — nothing emails or messages them, so the first they heard of it
+ * was being asked. This surfaces it on their own dashboard instead.
+ *
+ * Resolves [] rather than throwing: a dashboard must still render when the
+ * planner is unreachable or the school has no timetable loaded.
+ */
+export async function fetchMyMarkingAlerts() {
+  try {
+    const data = await request("/alerts/mine");
+    return Array.isArray(data?.items) ? data.items : [];
+  } catch {
+    return [];
+  }
+}
