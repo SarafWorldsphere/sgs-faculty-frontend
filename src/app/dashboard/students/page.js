@@ -820,6 +820,7 @@ export default function StudentsPage() {
   const [assignStudent, setAssignStudent] = useState(null);
   const [selectedIds,   setSelectedIds]   = useState(new Set());
   const [bulkAssignOpen,setBulkAssignOpen]= useState(false);
+  const [bulkNotifyOpen,setBulkNotifyOpen]= useState(false);
 
   const toggleSelect = (id) => {
     setSelectedIds(prev => {
