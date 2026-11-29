@@ -368,15 +368,28 @@ function SavedPlans({ plans, onDelete, onLoad }) {
               onMouseLeave={e => e.currentTarget.style.background = "#EEF2FF"}>
               View
             </button>
-            <button onClick={() => onDelete(p.lesson_plan_id)}
-              className="p-1.5 rounded-lg cursor-pointer transition-all"
-              style={{ color: "#94A3B8" }}
-              onMouseEnter={e => { e.currentTarget.style.background = "#FEF2F2"; e.currentTarget.style.color = "#EF4444"; }}
-              onMouseLeave={e => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "#94A3B8"; }}>
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-              </svg>
-            </button>
+            {/*
+              Delete is the author's alone. Sharing made colleagues' plans
+              visible here, but the bin stayed on every card — and since the
+              API refuses a delete that is not yours, pressing it on a
+              colleague's plan failed with "Plan not found", which reads as a
+              broken screen rather than a rule.
+
+              Same test as the "by {author}" label above, so the two can never
+              disagree: shown unless the plan is explicitly someone else's.
+            */}
+            {p.is_mine !== false && (
+              <button onClick={() => onDelete(p.lesson_plan_id)}
+                title="Delete this plan"
+                className="p-1.5 rounded-lg cursor-pointer transition-all"
+                style={{ color: "#94A3B8" }}
+                onMouseEnter={e => { e.currentTarget.style.background = "#FEF2F2"; e.currentTarget.style.color = "#EF4444"; }}
+                onMouseLeave={e => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "#94A3B8"; }}>
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+              </button>
+            )}
           </div>
         </div>
       ))}
