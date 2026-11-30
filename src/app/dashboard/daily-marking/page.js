@@ -17,6 +17,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import DateField from "@/components/ui/DateField";
 import { fetchCurrentLesson, fetchToday, saveDay } from "@/lib/plannerApi";
 import { fetchClasses } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
@@ -213,10 +214,9 @@ export default function DailyMarkingPage() {
           <button onClick={() => shiftDate(-1)} aria-label="Previous day"
             className="px-2.5 py-2 rounded-lg text-sm cursor-pointer"
             style={{ border: "1px solid #E2E8F0", background: "white", color: "#475569" }}>←</button>
-          <input type="date" value={date} max={todayISO()}
-            onChange={(e) => setDate(e.target.value)}
-            className="px-3 py-2 text-sm rounded-lg focus:outline-none"
-            style={{ border: "1.5px solid #E2E8F0", background: "white", color: "#0F172A" }} />
+          <DateField value={date} max={todayISO()} onChange={setDate}
+            aria-label="Date" className="shrink-0" clearable={false}
+            style={{ width: 160, borderRadius: 8, height: 38 }} />
           <button onClick={() => shiftDate(1)} aria-label="Next day"
             disabled={date >= todayISO()}
             className="px-2.5 py-2 rounded-lg text-sm"

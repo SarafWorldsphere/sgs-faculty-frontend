@@ -13,6 +13,7 @@
  */
 
 import { useState, useEffect, useMemo, useRef } from "react";
+import DateField from "@/components/ui/DateField";
 import Select from "@/components/ui/Select";
 import { withClass } from "@/lib/activeClass";
 import { useAuth } from "@/context/AuthContext";
@@ -340,12 +341,12 @@ export default function MarksEntryPage() {
           </Field>
 
           <Field label="Date">
-            <input
-              type="date"
+            <DateField
               style={INPUT}
               value={date}
               max={todayISO()}
-              onChange={(e) => setDate(e.target.value)}
+              onChange={setDate}
+              aria-label="Date" clearable={false}
             />
           </Field>
 
