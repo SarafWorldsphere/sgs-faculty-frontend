@@ -8,12 +8,15 @@
  * dropdown, and everything on the page follows it: roll, reports, assignments,
  * parent notifications.
  *
- * A native <select> on purpose: it is keyboard and screen-reader correct for
- * free, and it cannot be clipped by a parent's overflow the way a custom
- * dropdown panel can.
+ * This used to be a native <select>, for two reasons: it was keyboard and
+ * screen-reader correct for free, and it could not be clipped by a parent's
+ * overflow. The shared Select keeps both — it implements the combobox
+ * keyboard and ARIA behaviour, and it renders its list in a portal, so the
+ * header's overflow cannot cut it off.
  */
 
 import { useAuth } from "@/context/AuthContext";
+import Select from "@/components/ui/Select";
 
 function label(option) {
   const sections = option.sections?.length ? ` – ${option.sections.join("/")}` : "";
@@ -28,46 +31,33 @@ export default function ClassSelector() {
   const primary = classes.filter((o) => o.is_primary);
   const others  = classes.filter((o) => !o.is_primary);
 
-  return (
-    <label className="flex items-center gap-1.5">
-      <span className="sr-only">Class</span>
-      <select
-        value={activeClassId ?? ""}
-        onChange={(e) => switchClass(e.target.value)}
-        className="text-xs font-medium rounded-full px-2.5 py-1 cursor-pointer outline-none"
-        style={{
-          background: "#EEF2FF",
-          color: "#4F46E5",
-          border: "1px solid #DDD6FE",
-        }}
-        title="Switch class"
-      >
-        {/*
-          The teacher's own class is separated into its own group rather
-          than marked with a star.
+  // The teacher's own class is separated into its own group rather than
+  // marked with a star: a group heading is read out by screen readers and
+  // says in words what a colour would only imply.
+  const options = [
+    ...primary.map((option) => ({ value: option.class_id, label: label(option), group: "Your class" })),
+    ...others.map((option) => ({
+      value: option.class_id,
+      label: label(option),
+      group: primary.length ? "Also teaching" : "Classes",
+    })),
+  ];
 
-          This is a native select, so the options are drawn by the operating
-          system: colour and background set on an <option> are ignored by
-          Safari on macOS and by the mobile pickers, which is most of the
-          phones this is used on. An optgroup is honoured everywhere, is
-          read out by screen readers, and says in words what a colour would
-          only imply — which also covers teachers who cannot distinguish it.
-        */}
-        {primary.length > 0 && (
-          <optgroup label="Your class">
-            {primary.map((option) => (
-              <option key={option.class_id} value={option.class_id}>{label(option)}</option>
-            ))}
-          </optgroup>
-        )}
-        {others.length > 0 && (
-          <optgroup label={primary.length ? "Also teaching" : "Classes"}>
-            {others.map((option) => (
-              <option key={option.class_id} value={option.class_id}>{label(option)}</option>
-            ))}
-          </optgroup>
-        )}
-      </select>
-    </label>
+  return (
+    <div className="flex items-center gap-1.5">
+      <span className="sr-only">Class</span>
+      <Select
+        value={activeClassId ?? ""}
+        onChange={switchClass}
+        options={options}
+        tone="pill"
+        size="pill"
+        aria-label="Class"
+        title="Switch class"
+        placeholder="Select class"
+        menuWidth={220}
+        style={{ width: "auto", minWidth: 120 }}
+      />
+    </div>
   );
 }

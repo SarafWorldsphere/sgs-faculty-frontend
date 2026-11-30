@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { fetchClasses, fetchSubjects, fetchChaptersBySubject } from "@/lib/api";
+import Select from "@/components/ui/Select";
 
 const fieldStyle = {
   border: "1.5px solid #E2E8F0",
@@ -8,7 +9,16 @@ const fieldStyle = {
   background: "white",
 };
 
-function PickerField({ label, options, value, onChange, disabled, placeholder, getId, getLabel }) {
+function PickerField(props) {
+  return (
+    <div>
+      <div className="text-[11px] tracking-wide mb-1.5" style={{ color: "#64748B" }}>{props.label}</div>
+      <PickerControl {...props} />
+    </div>
+  );
+}
+
+function PickerControl({ label, options, value, onChange, disabled, placeholder, getId, getLabel }) {
   if (!disabled && options.length === 1) {
     return (
       <div
@@ -21,18 +31,18 @@ function PickerField({ label, options, value, onChange, disabled, placeholder, g
     );
   }
   return (
-    <select
+    <Select
       value={value}
-      onChange={e => onChange(e.target.value)}
+      onChange={onChange}
+      options={options}
+      getId={getId}
+      getLabel={getLabel}
       disabled={disabled}
-      className="w-full min-w-0 max-w-full px-3 py-2.5 rounded-xl text-sm truncate cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none"
-      style={fieldStyle}
-    >
-      <option value="">{placeholder}</option>
-      {options.map(o => (
-        <option key={getId(o)} value={getId(o)}>{getLabel(o)}</option>
-      ))}
-    </select>
+      placeholder={placeholder}
+      aria-label={label}
+      size="md"
+      style={{ borderRadius: 12 }}
+    />
   );
 }
 

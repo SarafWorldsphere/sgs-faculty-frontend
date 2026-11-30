@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import Pagination from "@/components/ui/Pagination";
+import Select from "@/components/ui/Select";
 import { todayISO } from "@/lib/dates";
 import { withClass } from "@/lib/activeClass";
 import { sendParentNotification } from "@/lib/api";
@@ -308,7 +309,7 @@ function AssignModal({ students: initialStudents, onClose, onSuccess, classSize 
       .catch(() => setSubjects([]));
   }, [activeClassId]);
 
-  // Chapters follow the subject. The subject <select> clears the chapter on
+  // Chapters follow the subject. The subject dropdown clears the chapter on
   // change (see handleSubjectChange) so a chapter from the previous subject
   // can't be sent by mistake; this only loads the new list.
   useEffect(() => {
@@ -502,34 +503,30 @@ function AssignModal({ students: initialStudents, onClose, onSuccess, classSize 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-semibold mb-1.5" style={{ color: "#475569" }}>Subject</label>
-                    <select
+                    <Select
                       value={subject}
-                      onChange={e => handleSubjectChange(e.target.value)}
-                      className="w-full px-3 py-2.5 text-sm rounded-xl focus:outline-none transition-all"
-                      style={{ border: "1.5px solid #E2E8F0", color: "#0F172A", background: "white" }}
-                      onFocus={e => e.target.style.border = "1.5px solid #6366F1"}
-                      onBlur={e  => e.target.style.border = "1.5px solid #E2E8F0"}>
-                      <option value="">-- Select subject --</option>
-                      {subjects.map(s => (
-                        <option key={s.subject_id} value={s.subject_id}>{s.subject_name}</option>
-                      ))}
-                    </select>
+                      onChange={handleSubjectChange}
+                      options={subjects}
+                      getId={s => s.subject_id}
+                      getLabel={s => s.subject_name}
+                      placeholder="-- Select subject --"
+                      aria-label="Subject"
+                      style={{ borderRadius: 12 }}
+                    />
                   </div>
                   <div>
                     <label className="block text-xs font-semibold mb-1.5" style={{ color: "#475569" }}>Chapter</label>
-                    <select
+                    <Select
                       value={chapter}
-                      onChange={e => setChapter(e.target.value)}
+                      onChange={setChapter}
+                      options={chapters}
+                      getId={c => c.chapter_id}
+                      getLabel={c => c.chapter_name}
                       disabled={!subject}
-                      className="w-full px-3 py-2.5 text-sm rounded-xl focus:outline-none transition-all disabled:opacity-60"
-                      style={{ border: "1.5px solid #E2E8F0", color: "#0F172A", background: "white" }}
-                      onFocus={e => e.target.style.border = "1.5px solid #6366F1"}
-                      onBlur={e  => e.target.style.border = "1.5px solid #E2E8F0"}>
-                      <option value="">{subject ? "-- Optional --" : "Select subject first"}</option>
-                      {chapters.map(c => (
-                        <option key={c.chapter_id} value={c.chapter_id}>{c.chapter_name}</option>
-                      ))}
-                    </select>
+                      placeholder={subject ? "-- Optional --" : "Select subject first"}
+                      aria-label="Chapter"
+                      style={{ borderRadius: 12 }}
+                    />
                   </div>
                   <div className="col-span-2">
                     <label className="block text-xs font-semibold mb-1.5" style={{ color: "#475569" }}>Due Date *</label>

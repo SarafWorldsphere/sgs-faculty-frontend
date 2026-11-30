@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import Select from "@/components/ui/Select";
 
 // ?? and not ||: an empty value means "same origin as this app", which is
 // what a deployment behind nginx wants. || would read it as missing and send
@@ -549,19 +550,18 @@ export default function AutoCorrectPage() {
           {hasSubjects && (
             <div>
               <label className="text-xs font-semibold block mb-2" style={{ color: "#64748B" }}>Subject</label>
-              <select value={selectedSubject} disabled={setupLocked}
-                onChange={e => {
-                  setSelectedSubject(e.target.value);
+              <Select value={selectedSubject} disabled={setupLocked}
+                onChange={value => {
+                  setSelectedSubject(value);
                   // The chapter in hand belongs to the subject just left.
                   setSelectedChapter("");
                 }}
-                className="w-full text-sm rounded-xl px-3 py-2.5 outline-none disabled:opacity-60"
-                style={{ border: "1px solid #E2E8F0", color: "#0F172A", background: "#F8FAFC" }}>
-                <option value="">-- Select subject --</option>
-                {subjects.map(s => (
-                  <option key={s.id} value={s.id}>{s.name}</option>
-                ))}
-              </select>
+                options={subjects}
+                getId={s => s.id}
+                getLabel={s => s.name}
+                placeholder="-- Select subject --"
+                aria-label="Subject"
+                style={{ borderRadius: 12, border: "1px solid #E2E8F0", background: "#F8FAFC" }} />
               <p className="text-xs mt-1.5" style={{ color: "#94A3B8" }}>
                 The marker needs this: the same answer is worth different marks
                 in different subjects.
@@ -574,19 +574,14 @@ export default function AutoCorrectPage() {
             <label className="text-xs font-semibold block mb-2" style={{ color: "#64748B" }}>
               Topic / Chapter <span className="font-normal" style={{ color: "#94A3B8" }}>— optional</span>
             </label>
-            <select value={selectedChapter} onChange={e => setSelectedChapter(e.target.value)}
+            <Select value={selectedChapter} onChange={setSelectedChapter}
               disabled={setupLocked || needsSubject}
-              className="w-full text-sm rounded-xl px-3 py-2.5 outline-none disabled:opacity-60"
-              style={{ border: "1px solid #E2E8F0", color: "#0F172A", background: "#F8FAFC" }}>
-              <option value="">
-                {needsSubject ? "-- Choose a subject first --" : "-- Whole subject --"}
-              </option>
-              {chaptersForSubject.map(t => (
-                <option key={t.chapter_id} value={t.chapter_id}>
-                  {t.chapter_name || t.content_title}
-                </option>
-              ))}
-            </select>
+              options={chaptersForSubject}
+              getId={t => t.chapter_id}
+              getLabel={t => t.chapter_name || t.content_title}
+              placeholder={needsSubject ? "-- Choose a subject first --" : "-- Whole subject --"}
+              aria-label="Topic or chapter"
+              style={{ borderRadius: 12, border: "1px solid #E2E8F0", background: "#F8FAFC" }} />
           </div>
 
           <div>
@@ -634,14 +629,13 @@ export default function AutoCorrectPage() {
           {studentMode === "student" && (
             <div>
               <label className="text-xs font-semibold block mb-2" style={{ color: "#64748B" }}>Select Student</label>
-              <select value={selectedStudent} onChange={e => setSelectedStudent(e.target.value)}
-                className="w-full text-sm rounded-xl px-3 py-2.5 outline-none"
-                style={{ border: "1px solid #E2E8F0", color: "#0F172A", background: "#F8FAFC" }}>
-                <option value="">-- Select student --</option>
-                {students.map(s => (
-                  <option key={s.student_id} value={s.student_id}>{s.roll_no}. {s.full_name}</option>
-                ))}
-              </select>
+              <Select value={selectedStudent} onChange={setSelectedStudent}
+                options={students}
+                getId={s => s.student_id}
+                getLabel={s => `${s.roll_no}. ${s.full_name}`}
+                placeholder="-- Select student --"
+                aria-label="Student"
+                style={{ borderRadius: 12, border: "1px solid #E2E8F0", background: "#F8FAFC" }} />
             </div>
           )}
 
