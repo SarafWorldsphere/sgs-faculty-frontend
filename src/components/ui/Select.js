@@ -26,8 +26,9 @@
  *     the header kept a native select.
  */
 
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { panelStyle, useCoarsePointer, useDismissOnOutside, usePopoverAnchor } from "@/components/ui/popover";
 
 /** Options may be plain strings, or objects. Everything else is normalised to this. */
 function normalise(options, getId, getLabel) {
@@ -45,24 +46,6 @@ function normalise(options, getId, getLabel) {
       disabled: Boolean(option.disabled),
     };
   }).filter(Boolean);
-}
-
-/**
- * Touch devices keep the native control. `pointer: coarse` is the honest test —
- * a narrow window on a laptop is still a mouse, and a tablet with a keyboard
- * still wants the picker.
- */
-function useCoarsePointer() {
-  const [coarse, setCoarse] = useState(false);
-  useEffect(() => {
-    if (typeof window === "undefined" || !window.matchMedia) return;
-    const query = window.matchMedia("(pointer: coarse)");
-    const sync = () => setCoarse(query.matches);
-    sync();
-    query.addEventListener?.("change", sync);
-    return () => query.removeEventListener?.("change", sync);
-  }, []);
-  return coarse;
 }
 
 /**
@@ -165,8 +148,6 @@ export default function Select({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(-1);
-  const [rect, setRect] = useState(null);
-  const [flipped, setFlipped] = useState(false);
 
   const triggerRef = useRef(null);
   const menuRef = useRef(null);
@@ -198,50 +179,8 @@ export default function Select({
     return out;
   }, [visible]);
 
-  const place = useCallback(() => {
-    const node = triggerRef.current;
-    if (!node) return;
-    const box = node.getBoundingClientRect();
-
-    // Open upwards when there is more room above than below.
-    const below = window.innerHeight - box.bottom;
-    setFlipped(below < 240 && box.top > below);
-
-    // Keep the panel inside the window. A narrow field (the header's class
-    // pill) gets a wider menu than itself, and a field near the right edge
-    // would otherwise push that menu off screen.
-    const width = Math.min(menuWidth || Math.max(box.width, 200), window.innerWidth - 16);
-    const left = Math.max(8, Math.min(box.left, window.innerWidth - width - 8));
-
-    setRect({ top: box.bottom + 4, bottom: window.innerHeight - box.top + 4, left, width });
-  }, [menuWidth]);
-
-  useLayoutEffect(() => {
-    if (!open) return;
-    place();
-    const onMove = () => place();
-    window.addEventListener("scroll", onMove, true);
-    window.addEventListener("resize", onMove);
-    return () => {
-      window.removeEventListener("scroll", onMove, true);
-      window.removeEventListener("resize", onMove);
-    };
-  }, [open, place]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (event) => {
-      if (triggerRef.current?.contains(event.target)) return;
-      if (menuRef.current?.contains(event.target)) return;
-      setOpen(false);
-    };
-    document.addEventListener("mousedown", onPointerDown);
-    document.addEventListener("touchstart", onPointerDown);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      document.removeEventListener("touchstart", onPointerDown);
-    };
-  }, [open]);
+  const { rect, flipped } = usePopoverAnchor(triggerRef, open, { preferredWidth: menuWidth });
+  useDismissOnOutside([triggerRef, menuRef], open, () => setOpen(false));
 
   useEffect(() => {
     if (!open) {
@@ -395,17 +334,7 @@ export default function Select({
     ? createPortal(
         <div
           ref={menuRef}
-          style={{
-            position: "fixed",
-            left: rect.left,
-            width: rect.width,
-            ...(flipped ? { bottom: rect.bottom } : { top: rect.top }),
-            maxHeight: 280,
-            overflowY: "auto",
-            borderRadius: 10,
-            zIndex: 1000,
-            ...palette.menu,
-          }}
+          style={panelStyle({ rect, flipped, palette: palette.menu })}
         >
           {showFilter && (
             <div style={{ padding: "8px 10px", borderBottom: `1px solid ${palette.divider}`, position: "sticky", top: 0, background: palette.menu.background }}>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import DateField from "@/components/ui/DateField";
 import { todayISO } from "@/lib/dates";
 import ChapterPicker from "@/components/chapters/ChapterPicker";
 import CurrentTopicCard from "@/components/planner/CurrentTopicCard";
@@ -673,15 +674,13 @@ export default function LessonPlannerPage() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-semibold block mb-1.5" style={{ color: "#475569" }}>Commencement</label>
-                <input type="date" min={todayISO()} value={dateFrom} onChange={e => setDateFrom(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg text-sm outline-none"
-                  style={{ border: "1.5px solid #E2E8F0" }} />
+                <DateField min={todayISO()} value={dateFrom} onChange={setDateFrom}
+                  aria-label="Commencement" style={{ borderRadius: 8, height: 38 }} />
               </div>
               <div>
                 <label className="text-xs font-semibold block mb-1.5" style={{ color: "#475569" }}>Expected completion</label>
-                <input type="date" min={dateFrom || todayISO()} value={dateTo} onChange={e => setDateTo(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg text-sm outline-none"
-                  style={{ border: "1.5px solid #E2E8F0" }} />
+                <DateField min={dateFrom || todayISO()} value={dateTo} onChange={setDateTo}
+                  aria-label="Expected completion" style={{ borderRadius: 8, height: 38 }} />
               </div>
             </div>
 

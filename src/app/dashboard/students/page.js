@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import DateField from "@/components/ui/DateField";
 import Pagination from "@/components/ui/Pagination";
 import Select from "@/components/ui/Select";
 import { todayISO } from "@/lib/dates";
@@ -530,15 +531,12 @@ function AssignModal({ students: initialStudents, onClose, onSuccess, classSize 
                   </div>
                   <div className="col-span-2">
                     <label className="block text-xs font-semibold mb-1.5" style={{ color: "#475569" }}>Due Date *</label>
-                    <input
-                      type="date"
+                    <DateField
                       min={todayISO()}
                       value={dueDate}
-                      onChange={e => setDueDate(e.target.value)}
-                      className="w-full px-3 py-2.5 text-sm rounded-xl focus:outline-none transition-all"
-                      style={{ border: "1.5px solid #E2E8F0", color: "#0F172A" }}
-                      onFocus={e => { e.target.style.border = "1.5px solid #6366F1"; e.target.style.boxShadow = "0 0 0 3px rgba(99,102,241,0.1)"; }}
-                      onBlur={e  => { e.target.style.border = "1.5px solid #E2E8F0"; e.target.style.boxShadow = "none"; }}
+                      onChange={setDueDate}
+                      aria-label="Due date"
+                      style={{ borderRadius: 12 }}
                     />
                   </div>
                 </div>
