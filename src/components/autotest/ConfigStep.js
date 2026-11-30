@@ -20,6 +20,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import SyllabusPicker from "@/components/autotest/SyllabusPicker";
+import Select from "@/components/ui/Select";
 import { fetchQuestionTypeCapabilities, fetchExamBlueprints } from "@/lib/api";
 import {
   TEST_TYPES, EXAM_PATTERNS, DIFFICULTIES, DEFAULT_MIX, COMPETITIVE_MIX,
@@ -291,10 +292,8 @@ export default function ConfigStep({ onGenerate, onSaveBlueprint, initial, sylla
           {type.numbered && (
             <div style={{ marginTop: 14, display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
               <label htmlFor="exam-no" style={{ fontSize: 13, color: "#475569" }}>Which one</label>
-              <select id="exam-no" value={examNo} onChange={(e) => setExamNo(e.target.value)}
-                style={{ height: 34, padding: "0 10px", border: "1.5px solid #E2E8F0", borderRadius: 8, background: "#fff" }}>
-                {type.numbered.map((n) => <option key={n}>{n}</option>)}
-              </select>
+              <Select id="exam-no" value={examNo} onChange={setExamNo} options={type.numbered}
+                size="sm" aria-label="Which one" style={{ width: 90 }} menuWidth={120} />
               <span style={{ fontSize: 12, color: "#94A3B8" }}>
                 Links the paper to the exam record, so marks entry can use it later.
               </span>
@@ -306,10 +305,9 @@ export default function ConfigStep({ onGenerate, onSaveBlueprint, initial, sylla
               <label htmlFor="pattern" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#475569", marginBottom: 6 }}>
                 Exam pattern
               </label>
-              <select id="pattern" value={pattern} onChange={(e) => choosePattern(e.target.value)}
-                style={{ width: "100%", boxSizing: "border-box", height: 38, padding: "0 10px", border: "1.5px solid #E2E8F0", borderRadius: 9, background: "#fff" }}>
-                {EXAM_PATTERNS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-              </select>
+              <Select id="pattern" value={pattern} onChange={choosePattern} options={EXAM_PATTERNS}
+                getId={(p) => p.id} getLabel={(p) => p.label}
+                aria-label="Exam pattern" style={{ height: 38, borderRadius: 9 }} />
               <p style={{ margin: "7px 0 0", fontSize: 12, color: "#94A3B8" }}>
                 A pattern only fills in the numbers below. Nothing is locked.
               </p>

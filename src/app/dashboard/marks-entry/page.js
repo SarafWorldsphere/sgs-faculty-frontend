@@ -13,6 +13,7 @@
  */
 
 import { useState, useEffect, useMemo, useRef } from "react";
+import Select from "@/components/ui/Select";
 import { withClass } from "@/lib/activeClass";
 import { useAuth } from "@/context/AuthContext";
 import { todayISO } from "@/lib/dates";
@@ -307,18 +308,16 @@ export default function MarksEntryPage() {
       <div style={{ ...CARD, padding: 20 }}>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <Field label="Exam">
-            <select
+            <Select
               style={INPUT}
               value={examId}
-              onChange={(e) => setExamId(e.target.value)}
-            >
-              <option value={WEEKLY}>Weekly class test</option>
-              {exams.map((e) => (
-                <option key={e.exam_id} value={e.exam_id}>
-                  {e.exam_name}
-                </option>
-              ))}
-            </select>
+              onChange={setExamId}
+              aria-label="Exam"
+              options={[
+                { value: WEEKLY, label: "Weekly class test" },
+                ...exams.map((e) => ({ value: e.exam_id, label: e.exam_name })),
+              ]}
+            />
           </Field>
 
           {/* A list where the teacher's subjects for this class are known, a
@@ -328,14 +327,13 @@ export default function MarksEntryPage() {
               teacher does not take. */}
           <Field label="Subject">
             {classSubjects.length > 0 ? (
-              <select style={INPUT} value={subject} onChange={(e) => setSubject(e.target.value)}>
-                {!classSubjects.includes(subject) && subject && (
-                  <option value={subject}>{subject}</option>
-                )}
-                {classSubjects.map((s) => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </select>
+              <Select style={INPUT} value={subject} onChange={setSubject} aria-label="Subject"
+                options={
+                  !classSubjects.includes(subject) && subject
+                    ? [subject, ...classSubjects]
+                    : classSubjects
+                }
+              />
             ) : (
               <input style={INPUT} value={subject} onChange={(e) => setSubject(e.target.value)} />
             )}

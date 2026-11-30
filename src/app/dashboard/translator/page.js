@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef } from "react";
+import Select from "@/components/ui/Select";
 
 // ?? and not ||: an empty value means "same origin as this app", which is
 // what a deployment behind nginx wants. || would read it as missing and send
@@ -161,11 +162,9 @@ export default function TranslatorPage() {
         style={{ border: "1px solid rgba(99,102,241,0.1)" }}>
         <div className="flex-1 min-w-[140px]">
           <label className="text-xs font-semibold block mb-1.5" style={{ color: "#64748B" }}>From</label>
-          <select value={sourceLang} onChange={e => setSourceLang(e.target.value)}
-            className="w-full text-sm rounded-xl px-3 py-2 outline-none cursor-pointer"
-            style={{ border: "1px solid #E2E8F0", color: "#0F172A", background: "#F8FAFC" }}>
-            {LANGUAGES.map(l => <option key={l.code} value={l.code}>{l.label}</option>)}
-          </select>
+          <Select value={sourceLang} onChange={setSourceLang}
+            options={LANGUAGES} getId={l => l.code} getLabel={l => l.label}
+            aria-label="From" style={{ borderRadius: 12, border: "1px solid #E2E8F0", background: "#F8FAFC", height: 38 }} />
         </div>
 
         <button onClick={handleSwapLanguages}
@@ -181,11 +180,9 @@ export default function TranslatorPage() {
 
         <div className="flex-1 min-w-[140px]">
           <label className="text-xs font-semibold block mb-1.5" style={{ color: "#64748B" }}>To</label>
-          <select value={targetLang} onChange={e => setTargetLang(e.target.value)}
-            className="w-full text-sm rounded-xl px-3 py-2 outline-none cursor-pointer"
-            style={{ border: "1px solid #E2E8F0", color: "#0F172A", background: "#F8FAFC" }}>
-            {LANGUAGES.filter(l => l.code !== sourceLang).map(l => <option key={l.code} value={l.code}>{l.label}</option>)}
-          </select>
+          <Select value={targetLang} onChange={setTargetLang}
+            options={LANGUAGES.filter(l => l.code !== sourceLang)} getId={l => l.code} getLabel={l => l.label}
+            aria-label="To" style={{ borderRadius: 12, border: "1px solid #E2E8F0", background: "#F8FAFC", height: 38 }} />
         </div>
       </div>
 

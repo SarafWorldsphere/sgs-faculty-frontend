@@ -20,6 +20,7 @@ import {
   deleteChapterFile,
 } from "@/lib/api";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import Select from "@/components/ui/Select";
 
 const selectStyle = {
   background: "white",
@@ -32,7 +33,16 @@ const selectStyle = {
  * option it renders as a read-only label (already selected), and it becomes a
  * dropdown by itself as soon as a second class/subject is added to the data.
  */
-function PickerField({ label, options, value, onChange, disabled, placeholder, getId, getLabel }) {
+function PickerField(props) {
+  return (
+    <div>
+      <div className="text-[11px] tracking-wide mb-1.5" style={{ color: "#64748B" }}>{props.label}</div>
+      <PickerControl {...props} />
+    </div>
+  );
+}
+
+function PickerControl({ label, options, value, onChange, disabled, placeholder, getId, getLabel }) {
   if (!disabled && options.length === 1) {
     return (
       <div
@@ -46,18 +56,18 @@ function PickerField({ label, options, value, onChange, disabled, placeholder, g
   }
 
   return (
-    <select
+    <Select
       value={value}
-      onChange={e => onChange(e.target.value)}
+      onChange={onChange}
+      options={options}
+      getId={getId}
+      getLabel={getLabel}
       disabled={disabled}
-      className="w-full px-3 py-2.5 rounded-xl text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-      style={selectStyle}
-    >
-      <option value="">{placeholder}</option>
-      {options.map(o => (
-        <option key={getId(o)} value={getId(o)}>{getLabel(o)}</option>
-      ))}
-    </select>
+      placeholder={placeholder}
+      aria-label={label}
+      size="md"
+      style={{ borderRadius: 12, border: "1px solid rgba(99,102,241,0.15)" }}
+    />
   );
 }
 

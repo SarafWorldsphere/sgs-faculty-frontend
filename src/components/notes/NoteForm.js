@@ -14,12 +14,13 @@
  *   canvasImageUrl — base64 PNG (handwritten mode only; swap for S3 URL when backend ready)
  */
 
-import { useState, useEffect, useRef, useCallback, useMemo, Fragment } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { getStroke } from "perfect-freehand";
 import { useNotes } from "@/context/NotesContext";
 import { useToast } from "@/components/ui/Toast";
 import Modal from "@/components/ui/Modal";
 import Button from "@/components/ui/Button";
+import Select from "@/components/ui/Select";
 
 // ─── perfect-freehand helpers ────────────────────────────────────────────────
 
@@ -122,6 +123,21 @@ export default function NoteForm({ isOpen, onClose, editNote = null, initialChap
       .sort((a, b) => (a.subject === "" ? 1 : b.subject === "" ? -1
                        : a.subject.localeCompare(b.subject)));
   }, [chapters]);
+
+  // Flattened for the dropdown: ungrouped chapters first, then each subject's,
+  // with the subject carried on the option so the list draws the headings.
+  const chapterOptions = useMemo(
+    () =>
+      chaptersBySubject.flatMap(({ subject, items }) =>
+        items.map((ch) => {
+          const label = typeof ch === "string"
+            ? ch
+            : (ch.content_title ?? ch.chapter_name ?? String(ch.chapter_id));
+          return { value: label, label, group: subject };
+        })
+      ),
+    [chaptersBySubject]
+  );
 
   // ── Shared form state ──────────────────────────────────────────────────────
   const [title, setTitle]     = useState("");
@@ -413,45 +429,29 @@ export default function NoteForm({ isOpen, onClose, editNote = null, initialChap
           <label htmlFor="note-chapter" className="block text-sm font-medium text-text mb-1.5">
             Chapter <span className="text-danger">*</span>
           </label>
-          <select
+          {/*
+            Grouped by subject. A teacher taking several subjects in one
+            class saw every chapter in a single flat list with nothing
+            saying which subject each belonged to — "Chapter 3" appearing
+            twice, once for Science and once for Social, was impossible to
+            tell apart. The API already returns subject_name per chapter;
+            it was simply not being shown.
+
+            The option's value stays the chapter title, because that is
+            what a note stores. Only the grouping and the displayed text
+            change, so existing notes keep matching. A chapter with no
+            subject carries no group, so it sits at the top of the list
+            rather than under a blank heading.
+          */}
+          <Select
             id="note-chapter"
             value={chapter}
-            onChange={(e) => { setChapter(e.target.value); clearErr("chapter"); }}
-            className={`w-full px-4 py-2.5 border rounded-lg text-sm text-text bg-white cursor-pointer
-              focus:outline-none focus:ring-2 transition-all duration-200
-              ${errors.chapter
-                ? "border-danger focus:ring-danger/30"
-                : "border-border focus:ring-primary/30 focus:border-primary"}`}
-          >
-            <option value="">Select a chapter...</option>
-            {/*
-              Grouped by subject. A teacher taking several subjects in one
-              class saw every chapter in a single flat list with nothing
-              saying which subject each belonged to — "Chapter 3" appearing
-              twice, once for Science and once for Social, was impossible to
-              tell apart. The API already returns subject_name per chapter;
-              it was simply not being shown.
-
-              The option's value stays the chapter title, because that is
-              what a note stores. Only the grouping and the displayed text
-              change, so existing notes keep matching.
-            */}
-            {chaptersBySubject.map(({ subject, items }) => {
-              const options = items.map((ch) => {
-                const label = typeof ch === "string"
-                  ? ch
-                  : (ch.content_title ?? ch.chapter_name ?? String(ch.chapter_id));
-                const key = typeof ch === "string" ? ch : ch.chapter_id;
-                return <option key={key} value={label}>{label}</option>;
-              });
-              // Without a subject there is nothing to group under, so those
-              // chapters stay at the top level rather than under a blank
-              // heading.
-              return subject
-                ? <optgroup key={subject} label={subject}>{options}</optgroup>
-                : <Fragment key="__ungrouped">{options}</Fragment>;
-            })}
-          </select>
+            onChange={(next) => { setChapter(next); clearErr("chapter"); }}
+            options={chapterOptions}
+            placeholder="Select a chapter..."
+            aria-label="Chapter"
+            style={errors.chapter ? { borderColor: "var(--color-danger, #DC2626)" } : undefined}
+          />
           {errors.chapter && <p className="mt-1 text-xs text-danger">{errors.chapter}</p>}
         </div>
 

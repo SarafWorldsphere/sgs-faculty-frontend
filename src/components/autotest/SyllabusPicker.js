@@ -16,6 +16,7 @@ import { useEffect, useRef, useState } from "react";
 import { fetchClasses, fetchSubjects, fetchChaptersBySubject } from "@/lib/api";
 import { fetchCoveredTopics } from "@/lib/plannerApi";
 import { useAuth } from "@/context/AuthContext";
+import Select from "@/components/ui/Select";
 
 const field = {
   border: "1.5px solid #E2E8F0",
@@ -25,7 +26,7 @@ const field = {
 
 const chapterLabel = (ch) => ch.content_title || ch.chapter_name || `Chapter ${ch.chapter_id}`;
 
-function Select({ label, options, value, onChange, disabled, placeholder, getId, getLabel }) {
+function PickerField({ label, options, value, onChange, disabled, placeholder, getId, getLabel }) {
   // One option is not a choice — show it as settled rather than asking.
   if (!disabled && options.length === 1) {
     return (
@@ -41,18 +42,17 @@ function Select({ label, options, value, onChange, disabled, placeholder, getId,
   return (
     <div className="min-w-0">
       <label className="block text-xs font-semibold mb-1.5" style={{ color: "#475569" }}>{label}</label>
-      <select
+      <Select
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={onChange}
+        options={options}
+        getId={getId}
+        getLabel={getLabel}
         disabled={disabled}
-        className="w-full min-w-0 max-w-full px-3 py-2.5 rounded-xl text-sm truncate cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none"
-        style={field}
-      >
-        <option value="">{placeholder}</option>
-        {options.map((o) => (
-          <option key={getId(o)} value={getId(o)}>{getLabel(o)}</option>
-        ))}
-      </select>
+        placeholder={placeholder}
+        aria-label={label}
+        style={{ borderRadius: 12 }}
+      />
     </div>
   );
 }
@@ -190,13 +190,13 @@ export default function SyllabusPicker({ onChange, chaptersOptional = false }) {
         </p>
       )}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>*]:min-w-0">
-        <Select
+        <PickerField
           label="Class"
           options={classes} value={classId} onChange={setClassId}
           placeholder="Select class"
           getId={(c) => c.class_id} getLabel={(c) => c.label || c.class_name}
         />
-        <Select
+        <PickerField
           label="Subject"
           options={subjects} value={subjectId} onChange={setSubjectId}
           disabled={!classId}
@@ -236,24 +236,23 @@ export default function SyllabusPicker({ onChange, chaptersOptional = false }) {
 
         {/* The select is the "add" control: it never holds a value, so the same
             chapter list keeps working after each pick. */}
-        <select
+        <Select
           value=""
-          onChange={(e) => add(e.target.value)}
+          onChange={add}
+          options={unpicked}
+          getId={(c) => c.chapter_id}
+          getLabel={chapterLabel}
           disabled={!subjectId || unpicked.length === 0}
-          className="w-full px-3 py-2.5 rounded-xl text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none"
-          style={field}
-        >
-          <option value="">
-            {!subjectId
+          aria-label="Add a chapter"
+          style={{ borderRadius: 12 }}
+          placeholder={
+            !subjectId
               ? "Select subject first"
               : unpicked.length === 0
               ? (chapters.length ? "All chapters added" : "No chapters for this subject")
-              : picked.length ? "+ Add another chapter" : "Select a chapter"}
-          </option>
-          {unpicked.map((c) => (
-            <option key={c.chapter_id} value={c.chapter_id}>{chapterLabel(c)}</option>
-          ))}
-        </select>
+              : picked.length ? "+ Add another chapter" : "Select a chapter"
+          }
+        />
       </div>
     </div>
   );

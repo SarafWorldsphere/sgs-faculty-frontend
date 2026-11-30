@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
+import Select from "@/components/ui/Select";
 import { fetchMonthlyMarks } from "@/lib/api";
 import { withClass } from "@/lib/activeClass";
 import ActiveClassTag from "@/components/layout/ActiveClassTag";
@@ -682,13 +683,10 @@ export default function AssessmentsPage() {
             {view === "student" && (
               <label className="flex items-center gap-2 text-xs" style={{ color: "#94A3B8" }}>
                 Month
-                <select value={month} onChange={(e) => setMonth(e.target.value)}
-                  className="text-xs font-semibold px-2.5 py-1.5 rounded-lg cursor-pointer outline-none"
-                  style={{ background: "#FFFFFF", color: "#0F172A", border: "1px solid #E2E8F0" }}>
-                  {recentMonths().map((m) => (
-                    <option key={m} value={m}>{monthLabel(m)}</option>
-                  ))}
-                </select>
+                <Select value={month} onChange={setMonth} size="sm" aria-label="Month"
+                  style={{ width: 150 }}
+                  options={recentMonths().map((m) => ({ value: m, label: monthLabel(m) }))}
+                />
               </label>
             )}
           </div>

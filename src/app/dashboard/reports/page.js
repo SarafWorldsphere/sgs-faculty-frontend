@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Select from "@/components/ui/Select";
 import Pagination from "@/components/ui/Pagination";
 import { withClass } from "@/lib/activeClass";
 import ActiveClassTag from "@/components/layout/ActiveClassTag";
@@ -453,15 +454,15 @@ export default function ReportsPage() {
                 onBlur={e  => { e.target.style.border = "1.5px solid #E2E8F0"; e.target.style.boxShadow = "none"; }}
               />
             </div>
-            <select value={sortBy} onChange={e => setSortBy(e.target.value)}
-              className="px-4 py-2.5 text-sm rounded-xl focus:outline-none transition-all"
-              style={{ border: "1.5px solid #E2E8F0", background: "white", color: "#0F172A" }}
-              onFocus={e => e.target.style.border = "1.5px solid #6366F1"}
-              onBlur={e  => e.target.style.border = "1.5px solid #E2E8F0"}>
-              <option value="rank">Sort by Rank</option>
-              <option value="avg">Sort by Average</option>
-              <option value="name">Sort by Name</option>
-            </select>
+            <Select value={sortBy} onChange={setSortBy} aria-label="Sort by"
+              className="shrink-0"
+              style={{ width: 180, borderRadius: 12 }}
+              options={[
+                { value: "rank", label: "Sort by Rank" },
+                { value: "avg", label: "Sort by Average" },
+                { value: "name", label: "Sort by Name" },
+              ]}
+            />
           </div>
 
           {/* ── Full Table ──────────────────────────────── */}
