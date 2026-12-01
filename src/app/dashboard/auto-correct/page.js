@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { useAuth } from "@/context/AuthContext";
+import { fetchChapters } from "@/lib/api";
 import Select from "@/components/ui/Select";
 
 // ?? and not ||: an empty value means "same origin as this app", which is
@@ -39,7 +41,9 @@ function getGrade(pct) {
 }
 
 export default function AutoCorrectPage() {
+  const { activeClassId } = useAuth();
   const [step,          setStep]          = useState(1); // 1=setup, 2=answers, 3=results
+  
   /* Subject and chapter are held as ids, not names.
      The chapter select used to carry the chapter *title* as its value, and
      that title was then sent to the AI as the subject — so a paper on
@@ -285,19 +289,27 @@ export default function AutoCorrectPage() {
     }
   };
 
-  // Load real students + chapters from the API (no mock data)
+  // Load real students + chapters for the active header class (no mock data)
   useEffect(() => {
+    setSelectedSubject("");
+    setSelectedChapter("");
+    setSelectedStudent("");
+    setTopics([]);
+    setStudents([]);
+
     const token = getToken();
     const headers = token ? { Authorization: `Bearer ${token}` } : {};
-    fetch(`${API}/api/v1/students`, { headers })
+    const studentQs = activeClassId ? `?class_id=${activeClassId}` : "";
+
+    fetch(`${API}/api/v1/students${studentQs}`, { headers })
       .then(r => r.ok ? r.json() : Promise.reject())
       .then(d => setStudents(d.students || []))
       .catch(() => setStudents([]));
-    fetch(`${API}/api/v1/chapters`, { headers })
-      .then(r => r.ok ? r.json() : Promise.reject())
-      .then(d => setTopics(d.chapters || []))
+
+    fetchChapters()
+      .then(list => setTopics(Array.isArray(list) ? list : []))
       .catch(() => setTopics([]));
-  }, []);
+  }, [activeClassId]);
 
   const totalMarks = questions.reduce((s, q) => s + q.maxMarks, 0);
 

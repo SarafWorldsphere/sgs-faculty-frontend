@@ -296,9 +296,6 @@ export default function ReviewStep({
                         fontSize: 11.5, color: "#334155", borderBottom: "1px solid #0F172A",
                         padding: "8px 0 6px", margin: "9px 0 10px" }}>
             {config?.classLevel && <span>{config.classLevel}</span>}
-            {config?.chapterNames?.length > 0 && (
-              <span>{config.chapterNames.length === 1 ? "Chapter" : "Chapters"}: {config.chapterNames.join(", ")}</span>
-            )}
             <span>Max marks: {target}</span>
             {config?.minutes ? <span>Time: {config.minutes} min</span> : null}
           </div>

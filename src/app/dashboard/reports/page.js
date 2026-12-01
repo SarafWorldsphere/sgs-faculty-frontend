@@ -258,7 +258,7 @@ const PODIUM_CONFIG = [
 
 /* ── Main page ───────────────────────────────────── */
 export default function ReportsPage() {
-  const { activeClassId } = useAuth();
+  const { activeClassId ,activeClass } = useAuth();
   const [report,          setReport]          = useState(null);
   const [isLoading,       setIsLoading]       = useState(true);
   const [search,          setSearch]          = useState("");
@@ -361,7 +361,7 @@ export default function ReportsPage() {
         </div>
         <div className="flex items-center justify-between pl-10">
           <p className="text-sm" style={{ color: "#94A3B8" }}>
-            {report?.class_name ? `Class ${report.class_name}` : ""}{report?.section ? ` — Section ${report.section}` : ""} &nbsp;·&nbsp;
+            {activeClass?.label || activeClass?.class_name || (report?.class_name ? `Class ${report.class_name}` : "")}{!activeClass && report?.section ? ` — Section ${report.section}` : ""} &nbsp;·&nbsp;
             <span className="font-semibold" style={{ color: "#6366F1" }}>{report?.total_assessments || 0}</span> assessments ·{" "}
             <span className="font-semibold" style={{ color: "#6366F1" }}>{report?.total_students || 0}</span> students
             &nbsp;·&nbsp; <span className="text-xs">Click a student to see their spotlight</span>

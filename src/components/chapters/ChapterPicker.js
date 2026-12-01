@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
-import { fetchClasses, fetchSubjects, fetchChaptersBySubject } from "@/lib/api";
+import { useAuth } from "@/context/AuthContext"
+import { fetchSubjects, fetchChaptersBySubject } from "@/lib/api";
 import Select from "@/components/ui/Select";
 
 const fieldStyle = {
@@ -55,22 +56,12 @@ function PickerControl({ label, options, value, onChange, disabled, placeholder,
  * caller saving the result needs them to record what the work is for.
  */
 export default function ChapterPicker({ onChapterChange }) {
-  const [classes,   setClasses]   = useState([]);
+  const { activeClassId } = useAuth();
   const [subjects,  setSubjects]  = useState([]);
   const [chapters,  setChapters]  = useState([]);
-  const [classId,   setClassId]   = useState("");
   const [subjectId, setSubjectId] = useState("");
   const [chapterId, setChapterId] = useState("");
-
-  useEffect(() => {
-    fetchClasses()
-      .then(list => {
-        const arr = Array.isArray(list) ? list : [];
-        setClasses(arr);
-        if (arr.length === 1) setClassId(String(arr[0].class_id));
-      })
-      .catch(() => {});
-  }, []);
+  const classId = activeClassId ? String(activeClassId) : "";
 
   useEffect(() => {
     setSubjects([]); setSubjectId("");
@@ -113,16 +104,7 @@ export default function ChapterPicker({ onChapterChange }) {
   // chapter name ("Chapter 1 - Natural Resources and Their Use") pushed the
   // track wider than the phone screen and the page scrolled sideways.
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 [&>*]:min-w-0">
-      <PickerField
-        label="Class"
-        options={classes}
-        value={classId}
-        onChange={setClassId}
-        placeholder="Select class"
-        getId={c => c.class_id}
-        getLabel={c => c.label || c.class_name}
-      />
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>*]:min-w-0">
       <PickerField
         label="Subject"
         options={subjects}
@@ -133,6 +115,7 @@ export default function ChapterPicker({ onChapterChange }) {
         getId={s => s.subject_id}
         getLabel={s => s.subject_name}
       />
+
       <PickerField
         label="Chapter"
         options={chapters}

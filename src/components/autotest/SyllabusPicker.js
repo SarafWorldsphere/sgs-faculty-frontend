@@ -13,7 +13,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { fetchClasses, fetchSubjects, fetchChaptersBySubject } from "@/lib/api";
+import { fetchSubjects, fetchChaptersBySubject } from "@/lib/api";
 import { fetchCoveredTopics } from "@/lib/plannerApi";
 import { useAuth } from "@/context/AuthContext";
 import Select from "@/components/ui/Select";
@@ -60,13 +60,12 @@ function PickerField({ label, options, value, onChange, disabled, placeholder, g
 export default function SyllabusPicker({ onChange, chaptersOptional = false }) {
   const { activeClassId } = useAuth();
 
-  const [classes,  setClasses]  = useState([]);
   const [subjects, setSubjects] = useState([]);
   const [chapters, setChapters] = useState([]);
 
-  const [classId,   setClassId]   = useState("");
   const [subjectId, setSubjectId] = useState("");
   const [picked,    setPicked]    = useState([]);   // chapter ids, in the order chosen
+  const classId = activeClassId ? String(activeClassId) : "";
 
   // Opens on the class chosen in the header rather than on an empty picker.
   //
@@ -75,20 +74,6 @@ export default function SyllabusPicker({ onChange, chaptersOptional = false }) {
   // other — the header saying 7th Grade while this said "Select class".
   // It stays changeable: generating a paper for a class you are not
   // currently viewing is a real case, just not the usual one.
-  useEffect(() => {
-    fetchClasses()
-      .then((list) => {
-        const arr = Array.isArray(list) ? list : [];
-        setClasses(arr);
-        if (arr.length === 1) {
-          setClassId(String(arr[0].class_id));
-          return;
-        }
-        const active = arr.find((c) => String(c.class_id) === String(activeClassId));
-        if (active) setClassId(String(active.class_id));
-      })
-      .catch(() => {});
-  }, [activeClassId]);
 
   useEffect(() => {
     setSubjects([]); setSubjectId("");
@@ -158,11 +143,10 @@ export default function SyllabusPicker({ onChange, chaptersOptional = false }) {
   report.current = onChange;
 
   useEffect(() => {
-    const cls = classes.find((c) => String(c.class_id) === String(classId));
     const sub = subjects.find((s) => String(s.subject_id) === String(subjectId));
     report.current?.({
       classId:   classId ? Number(classId) : null,
-      className: cls ? (cls.label || cls.class_name || "") : "",
+      className: "",
       subjectId: subjectId ? Number(subjectId) : null,
       subject:   sub ? (sub.subject_name || "") : "",
       chapterIds: picked,
@@ -171,7 +155,7 @@ export default function SyllabusPicker({ onChange, chaptersOptional = false }) {
         return ch ? chapterLabel(ch) : String(id);
       }),
     });
-  }, [classId, subjectId, picked, classes, subjects, chapters]);
+  }, [classId, subjectId, picked, subjects, chapters]);
 
   const add = (value) => {
     if (!value) return;
@@ -189,21 +173,15 @@ export default function SyllabusPicker({ onChange, chaptersOptional = false }) {
           Showing only chapters this class has been taught, from the syllabus plan.
         </p>
       )}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>*]:min-w-0">
-        <PickerField
-          label="Class"
-          options={classes} value={classId} onChange={setClassId}
-          placeholder="Select class"
-          getId={(c) => c.class_id} getLabel={(c) => c.label || c.class_name}
-        />
-        <PickerField
-          label="Subject"
-          options={subjects} value={subjectId} onChange={setSubjectId}
-          disabled={!classId}
-          placeholder={classId ? "Select subject" : "Select class first"}
-          getId={(s) => s.subject_id} getLabel={(s) => s.subject_name}
-        />
-      </div>
+      <div className="grid grid-cols-1 gap-3 [&>*]:min-w-0">
+      <PickerField
+        label="Subject"
+        options={subjects} value={subjectId} onChange={setSubjectId}
+        disabled={!classId}
+        placeholder={classId ? "Select subject" : "Select class first"}
+        getId={(s) => s.subject_id} getLabel={(s) => s.subject_name}
+      />
+    </div>
 
       <div>
         <label className="block text-xs font-semibold mb-1.5" style={{ color: "#475569" }}>

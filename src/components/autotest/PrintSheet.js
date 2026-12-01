@@ -163,7 +163,6 @@ export default function PrintSheet({ paper, mode = "paper", schoolName = "", onD
         <div className="qp-meta">
           {paper.class_label && <span>{paper.class_label}</span>}
           {paper.subject && <span>{paper.subject}</span>}
-          {chapters && <span>Chapters: {chapters}</span>}
           {paper.total_marks != null && <span>Max marks: {paper.total_marks}</span>}
           {paper.minutes ? <span>Time: {paper.minutes} min</span> : null}
           {paper.negative_marking ? <span>Negative marking applies</span> : null}

@@ -11,7 +11,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import {
-  fetchClasses,
   fetchSubjects,
   fetchChaptersBySubject,
   fetchChapterFiles,
@@ -79,13 +78,12 @@ function formatDate(value) {
 
 export default function StudyMaterial() {
   const { activeClassId } = useAuth();
-  const [classes, setClasses] = useState([]);
   const [subjects, setSubjects] = useState([]);
   const [chapters, setChapters] = useState([]);
 
-  const [classId, setClassId] = useState("");
   const [subjectId, setSubjectId] = useState("");
   const [chapterId, setChapterId] = useState("");
+  const classId = activeClassId ? String(activeClassId) : "";
 
   const [files, setFiles] = useState([]);
   const [filesLoading, setFilesLoading] = useState(false);
@@ -106,21 +104,7 @@ export default function StudyMaterial() {
   //
   // It stays changeable: uploading to a class you are not currently viewing
   // is a real case, just not the common one.
-  useEffect(() => {
-    fetchClasses()
-      .then(d => {
-        const list = Array.isArray(d) ? d : [];
-        setClasses(list);
-        if (list.length === 1) {
-          setClassId(String(list[0].class_id));
-          return;
-        }
-        const active = list.find(c => String(c.class_id) === String(activeClassId));
-        if (active) setClassId(String(active.class_id));
-      })
-      .catch(() => setClasses([]));
-  }, [activeClassId]);
-
+  
   // Class -> subjects
   useEffect(() => {
     setSubjects([]); setSubjectId("");
@@ -247,26 +231,17 @@ export default function StudyMaterial() {
       </p>
 
       {/* Cascading selection */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <PickerField
-          label="Class"
-          options={classes}
-          value={classId}
-          onChange={setClassId}
-          placeholder="Select class"
-          getId={c => c.class_id}
-          getLabel={c => c.label || c.class_name}
-        />
-        <PickerField
-          label="Subject"
-          options={subjects}
-          value={subjectId}
-          onChange={setSubjectId}
-          disabled={!classId}
-          placeholder={classId ? "Select subject" : "Select class first"}
-          getId={s => s.subject_id}
-          getLabel={s => s.subject_name}
-        />
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+       <PickerField
+         label="Subject"
+         options={subjects}
+         value={subjectId}
+         onChange={setSubjectId}
+         disabled={!classId}
+         placeholder={classId ? "Select subject" : "Select class first"}
+         getId={s => s.subject_id}
+         getLabel={s => s.subject_name}
+       />
         <PickerField
           label="Chapter"
           options={chapters}

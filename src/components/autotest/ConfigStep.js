@@ -133,6 +133,7 @@ export default function ConfigStep({ onGenerate, onSaveBlueprint, initial, sylla
     setTestType(id);
     setRows(rowsForTestType(id));
     const next = testTypeById(id);
+    setExamNo(next.numbered?.[0] ?? "");
     setMix(next.group === "competitive" ? COMPETITIVE_MIX : DEFAULT_MIX);
     setMinutes(next.minutes);
   };
@@ -179,12 +180,11 @@ export default function ConfigStep({ onGenerate, onSaveBlueprint, initial, sylla
   // exam's own syllabus, so leaving chapters empty draws on the whole of it
   // — which is what this screen has always said, and better suited to NTSE
   // or NMMS than one school's chapter list.
-  const syllabusReady = Boolean(
-    syllabus.classId && syllabus.subjectId &&
-    (isCompetitive || syllabus.chapterIds.length)
-  );
+  
+  const syllabusReady = Boolean(syllabus.classId && syllabus.subjectId);
 
-  const ready = syllabusReady && balanced;
+  const subtypeReady = !type.numbered || Boolean(examNo && type.numbered.includes(examNo));
+  const ready = syllabusReady && balanced && subtypeReady;
 
   const buildConfig = () => {
     const activePattern = EXAM_PATTERNS.find((p) => p.id === pattern);
@@ -321,9 +321,7 @@ export default function ConfigStep({ onGenerate, onSaveBlueprint, initial, sylla
             Syllabus covered
           </h2>
           <p style={{ margin: "5px 0 14px", fontSize: 13, color: "#64748B" }}>
-            {isCompetitive
-              ? "Leave chapters empty to draw from the whole syllabus."
-              : "A paper can span several chapters, so chapters are a multi-select."}
+        Leave chapters empty to draw from all chapters / complete syllabus, or select specific chapters.
           </p>
           <SyllabusPicker onChange={setSyllabus} chaptersOptional={isCompetitive} />
         </section>
@@ -538,9 +536,7 @@ export default function ConfigStep({ onGenerate, onSaveBlueprint, initial, sylla
           </button>
           {!syllabusReady && (
             <span style={{ fontSize: 12, color: "#94A3B8" }}>
-              {isCompetitive
-                ? "Pick a class and subject first."
-                : "Pick a class, subject and at least one chapter first."}
+              Pick a class and subject first.
             </span>
           )}
         </div>
