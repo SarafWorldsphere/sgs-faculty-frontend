@@ -780,7 +780,11 @@ function StudentDrawer({ student, perf, onNotify, onAssign, onClose }) {
           <div className="flex gap-3">
             <div className="flex-1 rounded-xl p-3 text-center" style={{ background: "#EEF2FF", border: "1px solid #C7D2FE" }}>
               <p className="text-[10px] font-semibold" style={{ color: "#6366F1" }}>CLASS</p>
-              <p className="text-2xl font-bold" style={{ color: "#4F46E5" }}>{student.class_id ?? "—"}</p>
+              {/* class_name ("8th Grade"), not class_id. This read class_id,
+                  which the API never sent, so the tile always showed "—".
+                  Sending the id instead would have put the internal key on
+                  screen — which is what Reports was doing. */}
+              <p className="text-lg font-bold" style={{ color: "#4F46E5" }}>{student.class_name || "—"}</p>
             </div>
             <div className="flex-1 rounded-xl p-3 text-center" style={{ background: "#F5F3FF", border: "1px solid #DDD6FE" }}>
               <p className="text-[10px] font-semibold" style={{ color: "#8B5CF6" }}>SECTION</p>

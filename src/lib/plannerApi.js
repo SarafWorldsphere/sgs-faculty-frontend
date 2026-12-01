@@ -100,7 +100,12 @@ const qs = (params) => {
  * day as closed rather than an empty list, which would read as "no periods".
  */
 export function fetchToday(date) {
-  return request(`/teaching-log/today${qs({ date })}`);
+  // log_date, not date. The planner's parameter is `log_date`; FastAPI
+  // ignores anything it does not declare, so sending `date` was not an error
+  // — the service simply fell back to date.today() and the screen showed
+  // today whichever day the teacher picked. A silent wrong answer, which is
+  // why it survived.
+  return request(`/teaching-log/today${qs({ log_date: date })}`);
 }
 
 /**
@@ -118,7 +123,9 @@ export function saveDay(logDate, entries) {
 }
 
 export function fetchTeachingHistory({ from, to, classId } = {}) {
-  return request(`/teaching-log${qs({ from, to, class_id: classId })}`);
+  // start/end, not from/to — same silent mismatch as fetchToday above. The
+  // caller's own names are left alone; only the wire names change.
+  return request(`/teaching-log${qs({ start: from, end: to, class_id: classId })}`);
 }
 
 // ── The teacher's own plan ───────────────────────────────────────────────────

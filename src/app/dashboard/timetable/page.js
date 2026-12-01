@@ -13,21 +13,43 @@ const DAYS = [
   { no: 6, label: "Sat", full: "Saturday" },
 ];
 
-/* A stable colour per subject, so the same subject reads the same across the
-   week without hardcoding a list of subject names the school may not use. */
-const SUBJECT_TONES = [
-  { bg: "#EEF2FF", border: "#C7D2FE", text: "#4338CA" },
-  { bg: "#ECFDF5", border: "#A7F3D0", text: "#047857" },
-  { bg: "#FFFBEB", border: "#FDE68A", text: "#B45309" },
-  { bg: "#FEF2F2", border: "#FECACA", text: "#B91C1C" },
-  { bg: "#F5F3FF", border: "#DDD6FE", text: "#6D28D9" },
-  { bg: "#F0F9FF", border: "#BAE6FD", text: "#0369A1" },
-];
+/* One colour per subject.
 
-function toneFor(subject) {
+   This used to hash the subject name into a fixed palette of six tones. Six
+   buckets and twelve subjects collide by arithmetic, and on 7th Grade A they
+   collided badly: Mathematics, English, Science, Art and Env. Edn all came
+   out the same indigo, so most of the grid was one shade and the colour told
+   a teacher nothing. H.E. & Phy. Edn happened to hash to red, which reads as
+   an error.
+
+   The colours now come from the server — `subject_colors`, a map of subject
+   name to hue — so a subject is the same colour for every teacher and on
+   every screen, which no function of the name alone can guarantee alongside
+   keeping the colours in one grid distinct.
+
+   Only the hue is stored. Saturation and lightness are fixed here, so every
+   subject gets identical contrast and no school can configure an unreadable
+   yellow. */
+const SATURATION = { bg: 85, border: 70, text: 70 };
+const LIGHTNESS  = { bg: 95, border: 85, text: 30 };
+
+/* The old hash, kept as the fallback for a subject with no stored colour —
+   one added after the colours were seeded. It renders today and picks up its
+   real colour the next time the seed runs. */
+function fallbackHue(subject) {
   let h = 0;
   for (let i = 0; i < subject.length; i++) h = (h * 31 + subject.charCodeAt(i)) >>> 0;
-  return SUBJECT_TONES[h % SUBJECT_TONES.length];
+  return h % 360;
+}
+
+function toneFor(subject, colors) {
+  const stored = colors?.[subject];
+  const hue = Number.isInteger(stored) ? stored : fallbackHue(subject);
+  return {
+    bg:     `hsl(${hue} ${SATURATION.bg}% ${LIGHTNESS.bg}%)`,
+    border: `hsl(${hue} ${SATURATION.border}% ${LIGHTNESS.border}%)`,
+    text:   `hsl(${hue} ${SATURATION.text}% ${LIGHTNESS.text}%)`,
+  };
 }
 
 function hhmm(t) {
@@ -98,6 +120,11 @@ export default function TimetablePage() {
     });
     return map;
   }, [data]);
+
+  /* Absent on an older server, which is why this defaults to an empty object
+     rather than being read straight off `data` — every subject then takes
+     the fallback hue and the grid still renders. */
+  const subjectColors = data?.subject_colors || {};
 
   const periods     = data?.periods || [];
   const totalPeriods = useMemo(
@@ -238,7 +265,7 @@ export default function TimetablePage() {
                           <td key={d.no} className="px-2 py-2 align-top">
                             <div className="flex flex-col gap-1">
                               {cell.map((s, i) => {
-                                const tone = toneFor(s.subject_name || "");
+                                const tone = toneFor(s.subject_name || "", subjectColors);
                                 return (
                                   <div key={`${s.class_id}-${s.section}-${i}`}
                                     className="rounded-lg px-2 py-1.5"

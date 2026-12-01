@@ -5,10 +5,13 @@
  *
  * The paper is laid out as it will print — sections in the school's own order,
  * numbering running across the whole paper — with a control beside each
- * question. Rewrite asks the AI for a different question of the same type and
- * the same marks, so the blueprint total never moves; Replace does the same
- * but is told not to repeat the one on screen; Drop removes it, and the tally
- * shows the paper is now short.
+ * question. Drop removes a question, and the tally shows the paper is now
+ * short.
+ *
+ * Rewrite and Replace are built but switched off — see
+ * SINGLE_QUESTION_REGENERATE below. Rewrite asks the AI for a different
+ * question of the same type and the same marks, so the blueprint total never
+ * moves; Replace does the same but is told not to repeat the one on screen.
  *
  * A type the AI cannot write yet still has its place on the paper: the
  * heading, the numbering and the answer space are printed, and the teacher
@@ -17,6 +20,15 @@
 
 import { useMemo, useState } from "react";
 import { groupIntoSections, questionTypeLabel } from "@/lib/testBlueprints";
+
+/**
+ * Whether one question can be regenerated on its own.
+ *
+ * False because POST /api/v1/question-papers/question does not exist on the
+ * faculty API. Set it true the day that endpoint ships — nothing else needs
+ * changing, the handler and the buttons are already written.
+ */
+const SINGLE_QUESTION_REGENERATE = false;
 
 const card = {
   background: "#fff", borderRadius: 16,
@@ -216,7 +228,19 @@ function QuestionRow({ q, busy, onRewrite, onReplace, onDrop, onWrite, onEdit })
 
       <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         <span style={{ fontSize: 10.5, fontWeight: 700, color: "#6366F1", textAlign: "right" }}>{q.marks} m</span>
-        {!missing && (
+        {/* Rewrite and Replace are hidden, not deleted.
+
+            Both call POST /api/v1/question-papers/question, which the faculty
+            API has never had — its only POSTs are /generate,
+            /generate-competitive and "". FastAPI therefore matched
+            /{paper_id} and answered 405 to every click, so a teacher pressing
+            Rewrite got an error and nothing else, and the server log filled
+            with 405s on every paper.
+
+            Restore them by flipping this constant once that endpoint exists;
+            handleRegenerate in auto-test/page.js is already written for it
+            and needs no change. */}
+        {!missing && SINGLE_QUESTION_REGENERATE && (
           <>
             <button type="button" disabled={busy} onClick={onRewrite} style={mini}>Rewrite</button>
             <button type="button" disabled={busy} onClick={onReplace} style={mini}>Replace</button>
@@ -409,8 +433,12 @@ export default function ReviewStep({
             </div>
             {short && (
               <p style={{ margin: "8px 0 0", fontSize: 11.5, color: "#991B1B" }}>
+                {/* Told the teacher to "rewrite" even where that button is
+                    hidden, which is advice they cannot act on. */}
                 A {config?.shortLabel || "paper"} is out of {target}. Dropped questions are not replaced
-                automatically — rewrite or go back.
+                automatically — {SINGLE_QUESTION_REGENERATE
+                  ? "rewrite or go back."
+                  : "go back and generate again, or write the missing question yourself."}
               </p>
             )}
           </div>
