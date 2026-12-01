@@ -19,7 +19,7 @@
  * service can make this plainer; it cannot make it blank.
  */
 
-import { useId, useState } from "react";
+import { useId } from "react";
 
 /* ── Parsing ──────────────────────────────────────────────────────────── */
 
@@ -90,31 +90,22 @@ function toneFor(title) {
   return { bg: "#F8FAFC", border: "#E2E8F0", text: "#334155", dot: "#94A3B8" };
 }
 
-/* ── Saving ───────────────────────────────────────────────────────────── */
-
-function download(filename, body) {
-  const blob = new Blob([body], { type: "text/markdown;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  // Revoked on the next tick: Safari has not finished reading the blob when
-  // click() returns, and revoking immediately gives an empty file.
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-const slug = (s) => String(s || "report").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-
-/* ── Panel ────────────────────────────────────────────────────────────── */
+/* ── Panel ────────────────────────────────────────────────────────────── *
+ *
+ * There is no separate Save. An earlier version downloaded a .md file, which
+ * is the wrong thing to hand a teacher: it opens as unformatted text, and on
+ * Windows often has no default application at all.
+ *
+ * The print dialog already offers "Save as PDF" on every platform the school
+ * uses, and that PDF keeps this layout with real, selectable text. So the one
+ * button says what it does — Print / Save as PDF — and the dialog is the
+ * destination rather than a trick the teacher has to know.
+ */
 
 export default function AIInsightsPanel({ text, onClose, heading, subheading }) {
   // A page can show two panels at once — the class reading and a student's.
   // Each needs its own id so Print targets the one whose button was pressed.
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
-  const [saved, setSaved] = useState(false);
   const parsed = parseInsights(text);
   const when = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
   const title = heading || "AI Insights";
@@ -130,23 +121,6 @@ export default function AIInsightsPanel({ text, onClose, heading, subheading }) 
     window.addEventListener("afterprint", clean, { once: true });
     setTimeout(clean, 3000);
     window.print();
-  };
-
-  const handleSave = () => {
-    const header = [
-      `# ${title}`,
-      subheading ? `**${subheading}**` : null,
-      `_Generated ${when}_`,
-      "",
-      "---",
-      "",
-    ].filter(Boolean).join("\n");
-    // The original text verbatim under the header. Rebuilding it from the
-    // parse would risk dropping a line the parser did not understand; the
-    // saved file is the record, so it keeps everything.
-    download(`${slug(title)}-${slug(subheading) || "insights"}.md`, `${header}${text || ""}\n`);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2500);
   };
 
   const btn = {
@@ -177,8 +151,10 @@ export default function AIInsightsPanel({ text, onClose, heading, subheading }) 
         </div>
         {/* Hidden on paper: buttons on a printout are noise. */}
         <div className="flex items-center gap-1.5 shrink-0 ai-print-hide">
+          {/* Just Print. The dialog it opens offers Save as PDF on every
+              platform the school uses, so that path exists without the
+              button having to spell it out. */}
           <button type="button" onClick={handlePrint} style={btn}>Print</button>
-          <button type="button" onClick={handleSave} style={btn}>{saved ? "Saved ✓" : "Save"}</button>
           {onClose && <button type="button" onClick={onClose} style={{ ...btn, color: "#64748B" }}>Close</button>}
         </div>
       </div>
