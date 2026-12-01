@@ -48,9 +48,14 @@ export default function DailyMarkingPage() {
   const [error, setError]           = useState("");
   const [saved, setSaved]           = useState("");
 
-  // The planner returns class_id and subject_id, not names — it has no access
-  // to this school's class master. The faculty backend does, so names are
-  // resolved here rather than asking the planner to grow a lookup.
+  // Class names with their section, from the faculty backend.
+  //
+  // The planner now sends class_name and subject_name of its own, resolved
+  // from class_master and subject_master — so this is no longer the only
+  // source. It is kept because it carries the section too ("7th Grade A"),
+  // and the planner's name does not. Where a teacher is not in
+  // teacher_class_subject_map for a class they have timetable rows in, this
+  // list has no entry and the planner's name is what shows.
   useEffect(() => {
     fetchClasses()
       .then((d) => {
@@ -297,7 +302,20 @@ export default function DailyMarkingPage() {
         <div className="space-y-3">
           {items.map((item) => {
             const chosen = marks[item.period_no];
-            const className = classNames[item.class_id] || `Class ${item.class_id}`;
+            /* The planner's own class_name first.
+
+               This used to rely only on classNames, built from the faculty
+               API's class list — which is the teacher's *assigned* classes,
+               from teacher_class_subject_map. A teacher with timetable rows
+               for a class they are not mapped to is missing from that map, so
+               the lookup failed and the raw id showed as "Class 32".
+
+               The planner now sends the name resolved from class_master, so
+               it covers that gap. classNames stays as the fallback because it
+               includes the section ("7th Grade A"), which the planner's name
+               does not. */
+            const className =
+              classNames[item.class_id] || item.class_name || `Class ${item.class_id}`;
             return (
               <div key={item.period_no} className="bg-white rounded-2xl p-4"
                 style={{ border: `1px solid ${chosen ? "rgba(16,185,129,0.25)" : "rgba(99,102,241,0.1)"}` }}>
