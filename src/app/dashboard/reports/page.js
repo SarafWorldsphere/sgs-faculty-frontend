@@ -5,6 +5,7 @@ import Select from "@/components/ui/Select";
 import Pagination from "@/components/ui/Pagination";
 import { withClass } from "@/lib/activeClass";
 import ActiveClassTag from "@/components/layout/ActiveClassTag";
+import AIInsightsPanel from "@/components/reports/AIInsightsPanel";
 import { useAuth } from "@/context/AuthContext";
 
 const API = process.env.NEXT_PUBLIC_API_BASE_URL;
@@ -86,27 +87,8 @@ function DonutChart({ pct, color, size = 120, empty = false }) {
   );
 }
 
-/* ── AI Insights panel ───────────────────────────── */
-function AIInsightsPanel({ text, onClose }) {
-  return (
-    <div className="rounded-2xl p-5 space-y-3 mt-4"
-      style={{ background: "linear-gradient(135deg,#EEF2FF,#F5F3FF)", border: "1px solid rgba(99,102,241,0.2)" }}>
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <div className="w-6 h-6 rounded-lg ai-gradient flex items-center justify-center">
-            <svg className="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
-            </svg>
-          </div>
-          <span className="text-sm font-bold" style={{ color: "#4338CA" }}>AI Insights</span>
-        </div>
-        <button onClick={onClose} className="text-xs px-2.5 py-1 rounded-lg cursor-pointer"
-          style={{ color: "#6366F1", background: "white" }}>Close</button>
-      </div>
-      <p className="text-sm leading-relaxed whitespace-pre-wrap" style={{ color: "#1E293B" }}>{text}</p>
-    </div>
-  );
-}
+/* AIInsightsPanel now lives in components/reports/AIInsightsPanel.js — it
+   grew a parser, Print and Save, which is more than belongs inline here. */
 
 /* ── StudentSpotlight ────────────────────────────── */
 function StudentSpotlight({ student, totalAssessments, subject, onBack }) {
@@ -176,7 +158,18 @@ function StudentSpotlight({ student, totalAssessments, subject, onBack }) {
             style={{ background: "#F8FAFC", color: "#94A3B8" }}>Student Spotlight</span>
         </div>
       </div>
-      {aiText && <AIInsightsPanel text={aiText} onClose={() => setAiText(null)} />}
+      {/* The student's name and subject travel with the panel so the printout
+          and the saved file say who the reading is about — a page of findings
+          with no name on it is useless once it leaves the screen. */}
+      {aiText && (
+        <AIInsightsPanel
+          text={aiText}
+          heading={`${student.name} — AI Insights`}
+          subheading={[student.roll_number && `Roll ${student.roll_number}`,
+                       subject && subject !== "all" ? subject : null].filter(Boolean).join(" · ")}
+          onClose={() => setAiText(null)}
+        />
+      )}
 
       {/* Profile + donut */}
       <div className="flex items-center gap-5">
@@ -389,7 +382,20 @@ export default function ReportsPage() {
             {classAiLoading ? "Analysing…" : "Class AI Analysis"}
           </button>
         </div>
-        {classAiText && <div className="pl-10"><AIInsightsPanel text={classAiText} onClose={() => setClassAiText(null)} /></div>}
+        {classAiText && (
+          <div className="pl-10">
+            <AIInsightsPanel
+              text={classAiText}
+              heading="Class AI Analysis"
+              subheading={[report?.class_name, report?.section && `Section ${report.section}`,
+                           // "all" is the sentinel the AI service wants, not a
+                           // subject name — it has no place on a printed report.
+                           subject && subject !== "all" ? subject : null]
+                .filter(Boolean).join(" · ")}
+              onClose={() => setClassAiText(null)}
+            />
+          </div>
+        )}
       </div>
 
       {isLoading ? (
