@@ -324,12 +324,23 @@ export default function ReportsPage() {
       s.roll_number.toLowerCase().includes(search.toLowerCase())
     )
     .sort((a, b) => {
-      if (sortBy === "rank") return a.rank - b.rank;
+      // Unranked students (rank 0, nothing sat) go last, not first. A plain
+      // numeric compare would put every student with no marks above the
+      // class topper.
+      if (sortBy === "rank") return (a.rank || Infinity) - (b.rank || Infinity);
       if (sortBy === "name") return a.name.localeCompare(b.name);
       return (b.average_percent ?? 0) - (a.average_percent ?? 0);
     });
 
-  const top3 = [...students].sort((a, b) => a.rank - b.rank).slice(0, 3);
+  // Only students who actually sat something. The table row below already
+  // checked `total_assessed > 0` before showing a medal; the podium did not,
+  // so a class with no marks entered still crowned three winners — gold,
+  // silver and bronze over "0 assessed" and "—" for every average. The server
+  // now sends rank 0 for an unranked student, and this is the matching guard.
+  const top3 = students
+    .filter((s) => s.total_assessed > 0 && s.rank > 0)
+    .sort((a, b) => a.rank - b.rank)
+    .slice(0, 3);
 
   // Twelve rows a page, over the filtered and sorted list so the page follows
   // whichever order is on screen. The podium above stays put — it is a summary
@@ -361,7 +372,10 @@ export default function ReportsPage() {
         </div>
         <div className="flex items-center justify-between pl-10">
           <p className="text-sm" style={{ color: "#94A3B8" }}>
-            {report?.class_name ? `Class ${report.class_name}` : ""}{report?.section ? ` — Section ${report.section}` : ""} &nbsp;·&nbsp;
+            {/* The server now sends the class's real name ("8th Grade"), not
+                its id. Prefixing "Class " onto that would read "Class 8th
+                Grade", so the name stands on its own. */}
+            {report?.class_name || ""}{report?.section ? ` — Section ${report.section}` : ""} &nbsp;·&nbsp;
             <span className="font-semibold" style={{ color: "#6366F1" }}>{report?.total_assessments || 0}</span> assessments ·{" "}
             <span className="font-semibold" style={{ color: "#6366F1" }}>{report?.total_students || 0}</span> students
             &nbsp;·&nbsp; <span className="text-xs">Click a student to see their spotlight</span>
@@ -509,8 +523,12 @@ export default function ReportsPage() {
                           {isTop3 ? (
                             <span className="text-base">{"🥇🥈🥉"[s.rank - 1]}</span>
                           ) : (
+                            // rank 0 is "not ranked" — the student has sat
+                            // nothing. Printing the number would put a "0" in
+                            // the column, which reads as a position rather
+                            // than as an absence.
                             <span className="inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-semibold"
-                              style={{ background: "#F1F5F9", color: "#64748B" }}>{s.rank}</span>
+                              style={{ background: "#F1F5F9", color: "#64748B" }}>{s.rank > 0 ? s.rank : "—"}</span>
                           )}
                         </td>
 

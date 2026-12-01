@@ -65,9 +65,14 @@ export default function SyllabusPlanPage() {
         if (!seen.has(key)) {
           seen.set(key, {
             classId: item.class_id,
-            className: `Class ${item.class_id}`,
+            // The names the server now sends. These were built from the ids
+            // — `Class ${class_id}` and `Subject ${subject_id}` — so the
+            // screen read "Class 32" and "Subject 83", which are primary keys
+            // in the school's tables and mean nothing to a teacher. The id is
+            // kept as the fallback for an older server that sends no name.
+            className: item.class_name || `Class ${item.class_id}`,
             subjectId: item.subject_id,
-            subjectName: `Subject ${item.subject_id}`,
+            subjectName: item.subject_name || `Subject ${item.subject_id}`,
           });
         }
       });

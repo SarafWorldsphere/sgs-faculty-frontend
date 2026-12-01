@@ -5,6 +5,19 @@ import DateField from "@/components/ui/DateField";
 import { todayISO } from "@/lib/dates";
 import ChapterPicker from "@/components/chapters/ChapterPicker";
 import CurrentTopicCard from "@/components/planner/CurrentTopicCard";
+import { fetchMyPlan } from "@/lib/plannerApi";
+
+/**
+ * Match a chapter the teacher picked against a topic in the syllabus plan.
+ *
+ * Compared on a normalised name because the two come from different tables
+ * and are typed by different people: the chapter from chapter_master, the
+ * topic from the board's syllabus. "Electric circuits and their Components"
+ * and "ELECTRIC CIRCUITS AND THEIR COMPONENTS." are the same topic.
+ */
+function topicKey(name) {
+  return String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+}
 
 const API = process.env.NEXT_PUBLIC_API_BASE_URL;
 
@@ -418,6 +431,14 @@ export default function LessonPlannerPage() {
   const [genError,    setGenError]    = useState("");
   const [savedPlans,  setSavedPlans]  = useState([]);
   const [plansLoading,setPlansLoading]= useState(false);
+  /* The syllabus plan row this chapter matches, when there is one. Holding
+     the whole row rather than just the date keeps the helper note able to
+     name the block ("August 2026") the deadline came from.
+
+     null means no match — an unseeded class or subject, or a chapter the
+     board's syllabus does not list. The completion date and the period count
+     then stay exactly as editable as they were before. */
+  const [plannedTopic, setPlannedTopic] = useState(null);
   const rightRef = useRef(null);
 
   const headers = { Authorization: `Bearer ${getToken()}`, "Content-Type": "application/json" };
@@ -432,6 +453,49 @@ export default function LessonPlannerPage() {
       .catch(() => setSavedPlans([]))
       .finally(() => setPlansLoading(false));
   }, [tab]);
+
+  /* Take the completion date and the period count from the syllabus plan.
+     The school's calendar already says when a topic is due and how many
+     periods it gets; asking the teacher to retype that invites a date which
+     disagrees with the plan the headmaster is measuring them against.
+
+     The planner is a second backend and may be down, not deployed, or simply
+     have nothing for this class. Every one of those is a no-match, not an
+     error — the fields stay editable and the teacher carries on. A lesson
+     plan must never fail to open because a deadline could not be looked up. */
+  useEffect(() => {
+    let cancelled = false;
+    if (!scope.classId || !scope.subjectId || !chapterName) {
+      setPlannedTopic(null);
+      return;
+    }
+    fetchMyPlan({ classId: scope.classId, subjectId: scope.subjectId })
+      .then((data) => {
+        if (cancelled) return;
+        const items = data?.items || data?.plans || (Array.isArray(data) ? data : []);
+        const wanted = topicKey(chapterName);
+        const match = items.find(
+          (p) => p.is_active !== false && topicKey(p.topic_name) === wanted
+        );
+        setPlannedTopic(match || null);
+      })
+      .catch(() => { if (!cancelled) setPlannedTopic(null); });
+    return () => { cancelled = true; };
+  }, [scope.classId, scope.subjectId, chapterName]);
+
+  /* Applied in its own effect rather than inside the fetch above, so a
+     teacher who clears the chapter gets their own date back instead of
+     keeping the last topic's. */
+  useEffect(() => {
+    if (!plannedTopic) return;
+    if (plannedTopic.target_end_date) setDateTo(plannedTopic.target_end_date);
+    if (plannedTopic.planned_periods) setPeriods(plannedTopic.planned_periods);
+  }, [plannedTopic]);
+
+  // The date is the plan's, so the teacher cannot edit it. Only when the
+  // plan actually carries one — a topic not yet placed in a calendar block
+  // has no target date, and locking an empty field would block the form.
+  const deadlineLocked = Boolean(plannedTopic?.target_end_date);
 
   const handleGenerate = async () => {
     if (!chapter) return;
@@ -661,6 +725,17 @@ export default function LessonPlannerPage() {
                 <span className="text-sm font-bold px-2 py-0.5 rounded-lg"
                   style={{ background: "#EEF2FF", color: "#6366F1" }}>{periods}</span>
               </div>
+              {/* Pre-filled from the plan, not locked. The syllabus says how
+                  many periods a topic is allotted, but a teacher planning a
+                  single lesson out of a five-period topic has a real reason
+                  to change it — unlike the completion date, which is the
+                  school's commitment and not theirs to move. */}
+              {plannedTopic?.planned_periods ? (
+                <p className="text-[11px] mb-1.5" style={{ color: "#64748B" }}>
+                  Syllabus allots {plannedTopic.planned_periods} period
+                  {plannedTopic.planned_periods === 1 ? "" : "s"} for this topic.
+                </p>
+              ) : null}
               <input type="range" min={1} max={8} step={1} value={periods}
                 onChange={e => setPeriods(Number(e.target.value))}
                 className="w-full accent-indigo-500 cursor-pointer" />
@@ -680,7 +755,17 @@ export default function LessonPlannerPage() {
               <div>
                 <label className="text-xs font-semibold block mb-1.5" style={{ color: "#475569" }}>Expected completion</label>
                 <DateField min={dateFrom || todayISO()} value={dateTo} onChange={setDateTo}
+                  disabled={deadlineLocked}
                   aria-label="Expected completion" style={{ borderRadius: 8, height: 38 }} />
+                {/* Says where the date came from. A disabled field with no
+                    explanation reads as broken; naming the block makes it
+                    obviously deliberate and checkable. */}
+                {deadlineLocked && (
+                  <p className="text-[11px] mt-1" style={{ color: "#6366F1" }}>
+                    Locked to the syllabus target date
+                    {plannedTopic?.block_name ? ` (${plannedTopic.block_name})` : ""}.
+                  </p>
+                )}
               </div>
             </div>
 
