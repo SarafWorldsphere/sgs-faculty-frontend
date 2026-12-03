@@ -19,7 +19,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import DateField from "@/components/ui/DateField";
 import { fetchCurrentLesson, fetchToday, saveDay } from "@/lib/plannerApi";
-import { fetchClasses } from "@/lib/api";
+import { fetchClasses, fetchLessonPlanItems, logLessonPlanItems } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 
 const STATUSES = [
@@ -47,6 +47,16 @@ export default function DailyMarkingPage() {
   const [isSaving, setIsSaving]     = useState(false);
   const [error, setError]           = useState("");
   const [saved, setSaved]           = useState("");
+
+  /* The sub-topic and activity checklist, per period.
+     checklists: period_no -> { subtopics, activities, completion_percent }
+     ticked:     period_no -> Set of item_id
+
+     Loaded only for periods the teacher has actually marked. A class with no
+     lesson plan has no items, and the section simply does not appear — the
+     checklist is an addition to marking, never a precondition for it. */
+  const [checklists, setChecklists] = useState({});
+  const [ticked, setTicked]         = useState({});
 
   // Class names with their section, from the faculty backend.
   //
@@ -144,9 +154,65 @@ export default function DailyMarkingPage() {
   );
   const allMarked = items.length > 0 && markedCount === items.length;
 
+  /* Load a period's checklist the first time it is marked.
+
+     Not on page load: a teacher with six periods would otherwise make six
+     requests before touching anything, five of them for periods they will
+     mark "taught" without opening the detail. */
+  const loadChecklist = useCallback(async (item) => {
+    if (!item?.class_id || !item?.subject_id) return;
+    if (checklists[item.period_no]) return;
+    const data = await fetchLessonPlanItems({
+      classId: item.class_id,
+      subjectId: item.subject_id,
+      periodNo: item.period_no,
+    });
+    setChecklists((prev) => ({ ...prev, [item.period_no]: data }));
+    // Pre-tick what is already recorded, so reopening a marked day shows what
+    // was covered rather than an empty list the teacher would tick again.
+    setTicked((prev) => ({
+      ...prev,
+      [item.period_no]: prev[item.period_no]
+        ?? new Set([...data.subtopics, ...data.activities]
+             .filter((i) => i.is_completed).map((i) => i.item_id)),
+    }));
+  }, [checklists]);
+
   const setStatus = (periodNo, status) => {
     setSaved("");
-    setMarks((prev) => ({ ...prev, [periodNo]: prev[periodNo] === status ? undefined : status }));
+    const next = marks[periodNo] === status ? undefined : status;
+    setMarks((prev) => ({ ...prev, [periodNo]: next }));
+    // Taught and partly both open the checklist. "Partly" is the case it was
+    // built for, but a teacher marking a period taught still wants to record
+    // which sub-topics that covered.
+    if (next === "taught" || next === "partly") {
+      loadChecklist(items.find((i) => i.period_no === periodNo));
+    }
+  };
+
+  const toggleItem = (periodNo, itemId) => {
+    setSaved("");
+    setTicked((prev) => {
+      const set = new Set(prev[periodNo] ?? []);
+      set.has(itemId) ? set.delete(itemId) : set.add(itemId);
+      return { ...prev, [periodNo]: set };
+    });
+  };
+
+  /* The percentage as it will be once this is saved.
+
+     The server's number counts what is already recorded; this adds the ticks
+     the teacher has just made and removes those they have cleared, so the
+     figure on screen matches what they are about to save rather than what
+     was true when the page loaded. The server's response is authoritative
+     and replaces it on save. */
+  const livePercent = (periodNo) => {
+    const list = checklists[periodNo];
+    if (!list || list.subtopics.length === 0) return null;
+    const set = ticked[periodNo] ?? new Set();
+    const total = list.subtopics.length;
+    const done = list.subtopics.filter((s) => set.has(s.item_id)).length;
+    return Math.round((done / total) * 100);
   };
 
   // "Everything went as planned" — the common case, and the reason this screen
@@ -178,9 +244,47 @@ export default function DailyMarkingPage() {
     setIsSaving(true);
     setError("");
     try {
+      /* The planner first, always.
+
+         Status is what the headmaster's coverage is computed from, and it
+         lives in a different service from the checklist. Saving it first
+         means a failure writing the checklist leaves the mark standing —
+         the teacher's register is correct and only the detail is missing.
+         The other order would lose the mark over an optional extra. */
       const data = await withTopics(await saveDay(date, entries));
       setDay(data);
+
+      /* Then the checklist, one call per marked period that has one.
+         Failures here are reported but do not undo the marking above. */
+      const failures = [];
+      for (const entry of entries) {
+        const list = checklists[entry.period_no];
+        if (!list || (list.subtopics.length === 0 && list.activities.length === 0)) continue;
+        try {
+          const res = await logLessonPlanItems({
+            logDate: date,
+            periodNo: entry.period_no,
+            classId: entry.class_id,
+            subjectId: entry.subject_id,
+            itemIds: [...(ticked[entry.period_no] ?? [])],
+          });
+          // The server's percentage is the real one — it counts every date,
+          // not just this screen's ticks.
+          setChecklists((prev) => ({
+            ...prev,
+            [entry.period_no]: { ...prev[entry.period_no], completion_percent: res.completion_percent },
+          }));
+        } catch {
+          failures.push(entry.period_no);
+        }
+      }
+
       setSaved(`Saved ${entries.length} period${entries.length === 1 ? "" : "s"}.`);
+      if (failures.length) {
+        setError(
+          `Marking saved. The sub-topics for period ${failures.join(", ")} could not be saved — try again.`
+        );
+      }
     } catch (err) {
       setError(err.message || "Could not save. Please try again.");
     } finally {
@@ -370,6 +474,76 @@ export default function DailyMarkingPage() {
                     className="w-full mt-3 px-3 py-2 text-sm rounded-xl focus:outline-none"
                     style={{ border: "1.5px solid #E2E8F0", color: "#0F172A" }}
                   />
+                )}
+
+                {/* What was covered.
+
+                    Shown only once the period is marked taught or partly, and
+                    only when the lesson plan actually produced a checklist.
+                    A class with no plan sees nothing extra and marks exactly
+                    as it did before. */}
+                {(marks[item.period_no] === "taught" || marks[item.period_no] === "partly") &&
+                 checklists[item.period_no] &&
+                 (checklists[item.period_no].subtopics.length > 0 ||
+                  checklists[item.period_no].activities.length > 0) && (
+                  <div className="mt-3 pt-3" style={{ borderTop: "1px dashed #E2E8F0" }}>
+
+                    {checklists[item.period_no].subtopics.length > 0 && (
+                      <>
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="text-[11px] font-bold uppercase tracking-wider"
+                            style={{ color: "#6366F1" }}>Sub-topics covered</span>
+                          {livePercent(item.period_no) !== null && (
+                            <span className="text-[11px] font-bold px-2 py-0.5 rounded-lg"
+                              style={{ background: "#EEF2FF", color: "#4338CA" }}>
+                              {livePercent(item.period_no)}% of syllabus
+                            </span>
+                          )}
+                        </div>
+                        <div className="space-y-1.5 mb-3">
+                          {checklists[item.period_no].subtopics.map((s) => {
+                            const on = (ticked[item.period_no] ?? new Set()).has(s.item_id);
+                            return (
+                              <label key={s.item_id} className="flex items-start gap-2.5 cursor-pointer">
+                                <input type="checkbox" checked={on}
+                                  onChange={() => toggleItem(item.period_no, s.item_id)}
+                                  className="mt-0.5 shrink-0" style={{ accentColor: "#6366F1" }} />
+                                <span className="text-[13px] leading-snug"
+                                  style={{ color: on ? "#0F172A" : "#475569" }}>{s.item_text}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </>
+                    )}
+
+                    {checklists[item.period_no].activities.length > 0 && (
+                      <>
+                        <span className="text-[11px] font-bold uppercase tracking-wider block mb-1.5"
+                          style={{ color: "#8B5CF6" }}>Activity performed</span>
+                        {/* Checkboxes rather than a single-select: a period can
+                            run more than one activity, and a teacher who ran
+                            none should be able to leave them all clear. */}
+                        <div className="flex flex-wrap gap-1.5">
+                          {checklists[item.period_no].activities.map((a) => {
+                            const on = (ticked[item.period_no] ?? new Set()).has(a.item_id);
+                            return (
+                              <button key={a.item_id} type="button"
+                                onClick={() => toggleItem(item.period_no, a.item_id)}
+                                className="px-2.5 py-1 rounded-lg text-[12px] text-left"
+                                style={{
+                                  background: on ? "#F5F3FF" : "#F8FAFC",
+                                  border: `1px solid ${on ? "#DDD6FE" : "#E2E8F0"}`,
+                                  color: on ? "#6D28D9" : "#64748B",
+                                }}>
+                                {on ? "✓ " : ""}{a.item_text}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </>
+                    )}
+                  </div>
                 )}
               </div>
             );

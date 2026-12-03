@@ -561,3 +561,54 @@ export async function fetchExamBlueprints() {
     return null;
   }
 }
+
+// ── Lesson plan items: sub-topics and activities ────────────────────────────
+
+/**
+ * The checklist for a class and subject — what a lesson plan says should be
+ * covered, and how far through the syllabus this class is.
+ *
+ * `period_no` narrows sub-topics to the ones a plan placed in that period;
+ * items the plan could not place are always returned, so a period is never
+ * left with nothing to tick.
+ *
+ * Resolves to empty rather than throwing. Daily Marking must still let a
+ * teacher record taught / partly / not taken when no lesson plan exists for
+ * the subject, which is most of them today — the checklist is an addition to
+ * marking, never a precondition for it.
+ */
+export async function fetchLessonPlanItems({ classId, subjectId, periodNo } = {}) {
+  if (!classId || !subjectId) return { subtopics: [], activities: [], completion_percent: 0 };
+  try {
+    const qs = new URLSearchParams({ class_id: classId, subject_id: subjectId });
+    if (periodNo != null) qs.set("period_no", periodNo);
+    const data = await request(`/api/v1/lesson-plans/items?${qs.toString()}`);
+    return {
+      subtopics: data?.subtopics ?? [],
+      activities: data?.activities ?? [],
+      completion_percent: data?.completion_percent ?? 0,
+    };
+  } catch {
+    return { subtopics: [], activities: [], completion_percent: 0 };
+  }
+}
+
+/**
+ * Record what was covered in one period.
+ *
+ * The complete selection is sent, not a single tick: the server replaces that
+ * period's rows with what is sent, which is what makes unticking work and a
+ * correction idempotent rather than additive.
+ */
+export async function logLessonPlanItems({ logDate, periodNo, classId, subjectId, itemIds }) {
+  return request("/api/v1/lesson-plans/items/log", {
+    method: "POST",
+    body: JSON.stringify({
+      log_date: logDate,
+      period_no: periodNo,
+      class_id: classId,
+      subject_id: subjectId,
+      item_ids: itemIds ?? [],
+    }),
+  });
+}
