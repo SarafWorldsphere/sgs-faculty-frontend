@@ -486,16 +486,32 @@ export default function LessonPlannerPage() {
   /* Applied in its own effect rather than inside the fetch above, so a
      teacher who clears the chapter gets their own date back instead of
      keeping the last topic's. */
+  /* A target date the calendar has already passed.
+
+     The syllabus can be behind: a topic planned for August is still open in
+     December if it was never taught. Its target date is then in the past,
+     and the generate endpoint refuses a past expectedCompletion outright —
+     "a plan is made for lessons still to be taught". Filling the field with
+     that date and locking it made the form unusable: the teacher could not
+     change it and the server would not accept it.
+
+     So a passed target is shown as information, not imposed as a value. */
+  const targetPassed = Boolean(
+    plannedTopic?.target_end_date && plannedTopic.target_end_date < todayISO()
+  );
+
   useEffect(() => {
     if (!plannedTopic) return;
-    if (plannedTopic.target_end_date) setDateTo(plannedTopic.target_end_date);
+    if (plannedTopic.target_end_date && !targetPassed) {
+      setDateTo(plannedTopic.target_end_date);
+    }
     if (plannedTopic.planned_periods) setPeriods(plannedTopic.planned_periods);
-  }, [plannedTopic]);
+  }, [plannedTopic, targetPassed]);
 
-  // The date is the plan's, so the teacher cannot edit it. Only when the
-  // plan actually carries one — a topic not yet placed in a calendar block
-  // has no target date, and locking an empty field would block the form.
-  const deadlineLocked = Boolean(plannedTopic?.target_end_date);
+  // Locked only when the date is both known and still reachable. A topic not
+  // yet placed in a calendar block has no target at all, and locking an
+  // empty field would block the form just as surely.
+  const deadlineLocked = Boolean(plannedTopic?.target_end_date) && !targetPassed;
 
   const handleGenerate = async () => {
     if (!chapter) return;
@@ -764,6 +780,18 @@ export default function LessonPlannerPage() {
                   <p className="text-[11px] mt-1" style={{ color: "#6366F1" }}>
                     Locked to the syllabus target date
                     {plannedTopic?.block_name ? ` (${plannedTopic.block_name})` : ""}.
+                  </p>
+                )}
+                {/* The syllabus wanted this finished already. Worth saying —
+                    it is the one fact a teacher planning a late topic needs —
+                    but the date stays theirs to choose, because a past one
+                    cannot be submitted. */}
+                {targetPassed && (
+                  <p className="text-[11px] mt-1" style={{ color: "#B45309" }}>
+                    Overdue — the syllabus target was{" "}
+                    {new Date(`${plannedTopic.target_end_date}T00:00:00`)
+                      .toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+                    {plannedTopic?.block_name ? ` (${plannedTopic.block_name})` : ""}. Choose a new date.
                   </p>
                 )}
               </div>
