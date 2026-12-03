@@ -42,8 +42,10 @@
   --color-warning-light:  #FFFBEB;
 
   /* ── Typography ─────────────────────────────────────────── */
-  --font-sans: "Space Grotesk", "Inter", system-ui, sans-serif;
-  --font-body: "Inter", system-ui, sans-serif;
+  --font-space-grotesk: "Trebuchet MS", "Avenir Next", system-ui, sans-serif;
+  --font-inter: "Inter", "Avenir Next", system-ui, sans-serif;
+  --font-sans: var(--font-space-grotesk);
+  --font-body: var(--font-inter);
   --font-mono: var(--font-geist-mono), "Fira Code", monospace;
 
   /* ── Shadows ────────────────────────────────────────────── */

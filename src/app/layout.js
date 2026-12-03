@@ -1,22 +1,7 @@
-import { Inter, Space_Grotesk } from "next/font/google";
 import { headers } from "next/headers";
 import { TenantProvider, loadSchoolConfig, themeName } from "@saraswati/tenant-kit";
 import "@saraswati/tenant-kit/themes.css";
 import "./globals.css";
-
-const inter = Space_Grotesk({
-  variable: "--font-space-grotesk",
-  subsets: ["latin"],
-  display: "swap",
-  weight: ["400", "500", "600", "700"],
-});
-
-const body = Inter({
-  variable: "--font-inter",
-  subsets: ["latin"],
-  display: "swap",
-  weight: ["300", "400", "500", "600", "700"],
-});
 
 // Named for the product rather than a school: one deployment now serves every
 // school, so the title cannot carry a school's name. The school's own name is
@@ -44,7 +29,7 @@ export default async function RootLayout({ children }) {
     <html
       lang="en"
       data-theme={themeName(config.theme)}
-      className={`${inter.variable} ${body.variable} h-full`}
+      className="h-full"
     >
       <body className="min-h-full flex flex-col antialiased">
         <TenantProvider config={config}>{children}</TenantProvider>
