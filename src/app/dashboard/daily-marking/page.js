@@ -162,10 +162,18 @@ export default function DailyMarkingPage() {
   const loadChecklist = useCallback(async (item) => {
     if (!item?.class_id || !item?.subject_id) return;
     if (checklists[item.period_no]) return;
+    /* Every sub-topic for the subject, not only the one the plan pinned to
+       this period.
+
+       Asking for one period's items was wrong twice over. A teacher marking
+       "partly" wants to say *which parts of the topic* they covered, and the
+       plan's period numbering is a suggestion, not the order a class
+       actually moves at. It also made the badge lie: the live figure counted
+       the filtered list — one of one, 100% — while the server counted all
+       of them, so the number collapsed the moment it was saved. */
     const data = await fetchLessonPlanItems({
       classId: item.class_id,
       subjectId: item.subject_id,
-      periodNo: item.period_no,
     });
     setChecklists((prev) => ({ ...prev, [item.period_no]: data }));
     // Pre-tick what is already recorded, so reopening a marked day shows what
