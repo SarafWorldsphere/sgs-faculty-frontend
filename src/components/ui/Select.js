@@ -436,7 +436,17 @@ export default function Select({
             whiteSpace: "nowrap",
             overflow: "hidden",
             textOverflow: "ellipsis",
-            color: current ? palette.field.color : palette.placeholder,
+            // fieldStyle.color, not palette.field.color: a caller passing its
+            // own `color` in `style` has already overridden the tone on the
+            // button, and this span has to agree with it.
+            //
+            // It did not, and the result was invisible text. A screen on a
+            // dark card passes a dark background and a light colour but no
+            // `tone`, so the light tone's near-black #0F172A was painted on
+            // it — the selection was made, stored and used, and simply could
+            // not be read. The touch branch never had this, because it styles
+            // the native <select> with fieldStyle directly.
+            color: current ? fieldStyle.color : palette.placeholder,
           }}
         >
           {current ? current.label : placeholder}
