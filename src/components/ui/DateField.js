@@ -420,7 +420,10 @@ export default function DateField({
             outline: "none",
             background: "transparent",
             fontSize: 13,
-            color: palette.field.color,
+            // See Select: fieldStyle.color so a caller's own `color` wins.
+            // palette.field.color here painted the typed date in the light
+            // tone's near-black on a dark field, leaving it unreadable.
+            color: fieldStyle.color,
             padding: 0,
           }}
         />
