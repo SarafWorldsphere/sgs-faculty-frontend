@@ -551,7 +551,17 @@ export default function LessonPlannerPage() {
       await fetch(`${API}/api/v1/lesson-plans`, {
         method: "POST",
         headers,
-        body: JSON.stringify({ plan, classId: scope.classId, subjectId: scope.subjectId }),
+        // planId ties this lesson plan to the syllabus topic it was written
+        // for, so its sub-topics can be counted against that chapter rather
+        // than pooled across the whole subject. plannedTopic is the matched
+        // syllabus_plan row; null when the teacher typed a chapter the plan
+        // does not list, and the server accepts that.
+        body: JSON.stringify({
+          plan,
+          classId: scope.classId,
+          subjectId: scope.subjectId,
+          planId: plannedTopic?.plan_id ?? null,
+        }),
       });
       setSaved(true);
     } catch {
