@@ -5,10 +5,8 @@
  *
  * The paper is laid out as it will print — sections in the school's own order,
  * numbering running across the whole paper — with a control beside each
- * question. Rewrite asks the AI for a different question of the same type and
- * the same marks, so the blueprint total never moves; Replace does the same
- * but is told not to repeat the one on screen; Drop removes it, and the tally
- * shows the paper is now short.
+ * question. Drop removes a question and the tally shows the paper is now
+ * short.
  *
  * A type the AI cannot write yet still has its place on the paper: the
  * heading, the numbering and the answer space are printed, and the teacher
@@ -136,7 +134,7 @@ function Blank({ q, onWrite }) {
   );
 }
 
-function QuestionRow({ q, busy, onRewrite, onReplace, onDrop, onWrite, onText }) {
+function QuestionRow({ q, onDrop, onWrite, onText }) {
   const options = q.options ?? [];
   const correct = q.answer_index;
   const text = q.question ?? q.sentence ?? q.statement ?? "";
@@ -144,8 +142,7 @@ function QuestionRow({ q, busy, onRewrite, onReplace, onDrop, onWrite, onText })
 
   return (
     <div style={{ display: "grid", gridTemplateColumns: "26px minmax(0,1fr) 74px", gap: 10,
-                  padding: "10px 0", alignItems: "start", borderTop: "1px solid #F1F5F9",
-                  opacity: busy ? 0.5 : 1 }}>
+                  padding: "10px 0", alignItems: "start", borderTop: "1px solid #F1F5F9" }}>
       <span style={{ fontSize: 12, fontWeight: 700, color: "#334155", textAlign: "right",
                      fontVariantNumeric: "tabular-nums" }}>{q.number}.</span>
 
@@ -161,7 +158,6 @@ function QuestionRow({ q, busy, onRewrite, onReplace, onDrop, onWrite, onText })
               <textarea
                 value={text}
                 onChange={(e) => onText?.(e.target.value)}
-                disabled={busy}
                 rows={2}
                 placeholder="Type the question"
                 style={{
@@ -201,13 +197,7 @@ function QuestionRow({ q, busy, onRewrite, onReplace, onDrop, onWrite, onText })
 
       <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         <span style={{ fontSize: 10.5, fontWeight: 700, color: "#6366F1", textAlign: "right" }}>{q.marks} m</span>
-        {!missing && (
-          <>
-            <button type="button" disabled={busy} onClick={onRewrite} style={mini}>Rewrite</button>
-            <button type="button" disabled={busy} onClick={onReplace} style={mini}>Replace</button>
-          </>
-        )}
-        <button type="button" disabled={busy} onClick={onDrop}
+        <button type="button" onClick={onDrop}
           style={{ ...mini, borderColor: "#FECACA", color: "#DC2626" }}>Drop</button>
       </div>
     </div>
@@ -215,16 +205,14 @@ function QuestionRow({ q, busy, onRewrite, onReplace, onDrop, onWrite, onText })
 }
 
 export default function ReviewStep({
-  config, questions, rawResponse,
-  onBack, onPrint, onSave, onQuestionsChange, onRegenerate,
+  config, questions, rawResponse, unmatchedCount = 0,
+  onBack, onPrint, onSave, onQuestionsChange,
   saved, saving, error,
 }) {
   const [title, setTitle] = useState(
     `${config?.examNo || config?.label || "Test"} ${config?.subject || ""}`.trim()
     + (config?.chapterNames?.length ? ` — Ch ${config.chapterNames.map((_, i) => i + 1).join(", ")}` : "")
   );
-  const [busyAt, setBusyAt] = useState(null);
-
   const sections = useMemo(() => groupIntoSections(questions), [questions]);
   const total = useMemo(
     () => questions.reduce((sum, q) => sum + (Number(q.marks) || 0), 0),
@@ -232,6 +220,12 @@ export default function ReviewStep({
   );
   const target = config?.totalMarks ?? 0;
   const short = Math.abs(total - target) >= 0.01;
+  const requestedCount = (config?.blueprint ?? []).reduce(
+    (sum, row) => sum + (Number(row.count) || 0),
+    0
+  );
+  const filledCount = questions.filter((q) => !q.pending).length;
+  const missingCount = Math.max(0, requestedCount - filledCount);
 
   // Plain text, for when the service returned prose rather than questions.
   const prose = !questions.length && typeof rawResponse === "string" ? rawResponse : null;
@@ -247,11 +241,6 @@ export default function ReviewStep({
     paper_text: prose,
     questions: questions.length ? questions : null,
   });
-
-  const act = async (index, fn) => {
-    setBusyAt(index);
-    try { await fn(); } finally { setBusyAt(null); }
-  };
 
   const dropAt = (index) =>
     onQuestionsChange(questions.filter((_, i) => i !== index));
@@ -319,9 +308,6 @@ export default function ReviewStep({
                   <QuestionRow
                     key={`${s.id}-${index}`}
                     q={q}
-                    busy={busyAt === index}
-                    onRewrite={() => act(index, () => onRegenerate?.(index, false))}
-                    onReplace={() => act(index, () => onRegenerate?.(index, true))}
                     onDrop={() => dropAt(index)}
                     onWrite={() => writeAt(index)}
                     onText={(value) => setTextAt(index, value)}
@@ -392,6 +378,18 @@ export default function ReviewStep({
                 <b style={{ fontVariantNumeric: "tabular-nums", color: "#0F172A" }}>{s.marks}</b>
               </div>
             ))}
+            {missingCount > 0 && (
+              <p style={{ margin: "8px 0 0", fontSize: 11.5, color: "#92400E" }}>
+                {filledCount} of {requestedCount} requested question slots are filled.
+                {missingCount} slot{missingCount === 1 ? " is" : "s are"} still blank or dropped.
+              </p>
+            )}
+            {unmatchedCount > 0 && (
+              <p style={{ margin: "8px 0 0", fontSize: 11.5, color: "#991B1B" }}>
+                {unmatchedCount} response question{unmatchedCount === 1 ? " was" : "s were"} excluded
+                because the question type did not match this paper&apos;s blueprint.
+              </p>
+            )}
             <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 12,
                           borderTop: "1px solid #0F172A", marginTop: 5, paddingTop: 6, fontWeight: 700 }}>
               <span>Total</span>
@@ -399,8 +397,9 @@ export default function ReviewStep({
             </div>
             {short && (
               <p style={{ margin: "8px 0 0", fontSize: 11.5, color: "#991B1B" }}>
-                A {config?.shortLabel || "paper"} is out of {target}. Dropped questions are not replaced
-                automatically — rewrite or go back.
+                {missingCount > 0
+                  ? `This ${config?.shortLabel || "paper"} is ${Number((target - total).toFixed(2))} marks short of ${target}. Complete the blank slots or reconfigure and generate it again.`
+                  : `A ${config?.shortLabel || "paper"} is out of ${target}. Reconfigure and generate it again.`}
               </p>
             )}
           </div>

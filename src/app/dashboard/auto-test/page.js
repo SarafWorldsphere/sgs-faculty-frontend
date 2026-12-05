@@ -6,11 +6,9 @@
  * Three steps: Configure sets the blueprint, the AI writes what it can, and
  * Review is where the teacher fixes anything before printing.
  *
- * The paper on screen is ours, not the AI's. The blueprint decides what the
- * paper contains and what each question is worth; the AI is asked for a count
- * and a type and nothing about totals. Whatever it cannot write still takes
- * its place on the paper as a numbered heading with answer space, so the
- * sections and the marks are right whether or not the service has caught up.
+ * The blueprint is the paper's shape. Questions the service did not return
+ * keep their numbered slot as an editable blank, so the teacher can complete
+ * the requested paper without silently changing its marks or structure.
  */
 
 import { useState } from "react";
@@ -20,7 +18,7 @@ import PrintSheet from "@/components/autotest/PrintSheet";
 import SavedPapers from "@/components/autotest/SavedPapers";
 import Modal from "@/components/ui/Modal";
 import {
-  generateQuestionPaper, regenerateQuestion, saveQuestionPaper,
+  generateQuestionPaper, saveQuestionPaper,
 } from "@/lib/api";
 import { saveBlueprint } from "@/lib/savedBlueprints";
 import { questionTypeLabel } from "@/lib/testBlueprints";
@@ -46,21 +44,27 @@ function unwrap(data) {
  * four options is a multiple choice whatever it is labelled.
  */
 const TYPE_ALIASES = {
-  mcq: "mcq", multiplechoice: "mcq", multiple_choice: "mcq", objective: "mcq",
-  fill: "fill", fillintheblanks: "fill", fill_in_the_blanks: "fill", blanks: "fill",
-  truefalse: "truefalse", true_false: "truefalse", tf: "truefalse",
-  oneword: "oneword", one_word: "oneword", onewordanswer: "oneword",
-  short: "short", shortanswer: "short", short_answer: "short",
-  long: "long", longanswer: "long", long_answer: "long", essay: "long",
+  mcq: "mcq", multiplechoice: "mcq", multiplechoicequestion: "mcq",
+  multiplechoicequestions: "mcq", objective: "mcq",
+  fill: "fill", fillintheblanks: "fill", fillintheblank: "fill", blanks: "fill",
+  truefalse: "truefalse", trueorfalse: "truefalse", boolean: "truefalse", tf: "truefalse",
+  oneword: "oneword", onewordanswer: "oneword", onewordquestion: "oneword",
+  short: "short", shortanswer: "short", shortanswerquestion: "short",
+  long: "long", longanswer: "long", longanswerquestion: "long", essay: "long",
   match: "match", matchthefollowing: "match", matching: "match",
 };
 
 function readType(q) {
-  const raw = q?.type ?? q?.questionType ?? q?.question_type ?? "";
-  const key = String(raw).toLowerCase().replace(/[^a-z_]/g, "");
+  const raw = q?.type ?? q?.questionType ?? q?.question_type
+    ?? q?.questionFormat ?? q?.question_format ?? q?.kind ?? q?.category ?? "";
+  const key = String(raw).toLowerCase().replace(/[^a-z]/g, "");
   if (TYPE_ALIASES[key]) return TYPE_ALIASES[key];
-  if (Array.isArray(q?.options) && q.options.length >= 2) return "mcq";
-  if (typeof q?.answer === "boolean") return "truefalse";
+  const options = q?.options ?? q?.choices;
+  if (Array.isArray(options) && options.length >= 2) return "mcq";
+  const answer = q?.answer ?? q?.correctAnswer ?? q?.correct_answer;
+  if (typeof answer === "boolean" || ["true", "false"].includes(String(answer).toLowerCase())) {
+    return "truefalse";
+  }
   return null;
 }
 
@@ -80,7 +84,7 @@ function normalise(q, type, marks) {
     question:  q?.question ?? q?.q ?? q?.questionText ?? q?.text ?? "",
     sentence:  q?.sentence ?? undefined,
     statement: q?.statement ?? undefined,
-    options:   Array.isArray(q?.options) ? q.options : (q?.choices ?? undefined),
+    options:   Array.isArray(q?.options) ? q.options : (Array.isArray(q?.choices) ? q.choices : undefined),
     answer_index: answerIndex >= 0 ? answerIndex : undefined,
     answer:    q?.answer ?? q?.correctAnswer ?? q?.correct_answer ?? undefined,
     key_points: q?.key_points ?? q?.keyPoints ?? undefined,
@@ -94,12 +98,9 @@ function normalise(q, type, marks) {
 /**
  * Lay the AI's questions onto the blueprint.
  *
- * The blueprint is the authority: it says the paper has five short answers
- * worth two each, so the paper has five, filled from the response where the
- * service produced them and left blank where it did not. Anything the service
- * returned that the blueprint did not ask for is kept at the end rather than
- * discarded — a question too many is visible and droppable, a question
- * silently thrown away is not.
+ * Match returned questions to the blueprint to apply the configured marks.
+ * Missing questions keep a placeholder slot. Unmatched response items are
+ * counted for a visible warning instead of becoming unrequested questions.
  */
 function buildPaper(config, raw) {
   const pool = new Map();           // type → questions still unused
@@ -123,13 +124,8 @@ function buildPaper(config, raw) {
     }
   }
 
-  // Whatever the blueprint did not claim.
-  for (const [type, left] of pool) {
-    for (const q of left) paper.push(normalise(q, type, 0));
-  }
-  for (const q of spare) paper.push(normalise(q, "other", 0));
-
-  return paper;
+  const extraCount = spare.length + [...pool.values()].reduce((sum, items) => sum + items.length, 0);
+  return { questions: paper, extraCount };
 }
 
 /* ─── Generating ──────────────────────────────────────────── */
@@ -181,6 +177,7 @@ export default function AutoTestPage() {
   const [config, setConfig]       = useState(null);
   const [initial, setInitial]     = useState(null);   // a blueprint being reused
   const [questions, setQuestions] = useState([]);
+  const [unmatchedCount, setUnmatchedCount] = useState(0);
   const [rawResponse, setRaw]     = useState(null);
   const [error, setError]         = useState("");
 
@@ -200,42 +197,14 @@ export default function AutoTestPage() {
     try {
       const data = await generateQuestionPaper(cfg);
       const raw = unwrap(data);
+      const paper = buildPaper(cfg, raw);
       setRaw(raw ? null : (typeof data?.questionPaper === "string" ? data.questionPaper : data));
-      setQuestions(buildPaper(cfg, raw));
+      setQuestions(paper.questions);
+      setUnmatchedCount(paper.extraCount);
       setStep(2);
     } catch (err) {
       setError(err.message || "Couldn't generate the paper. Please try again.");
       setStep(0);
-    }
-  };
-
-  /** Rewrite and Replace — one question, same type and marks. */
-  const handleRegenerate = async (index, exclude) => {
-    const current = questions[index];
-    if (!current) return;
-    setError("");
-    try {
-      const fresh = await regenerateQuestion({
-        type: current.type,
-        marks: current.marks,
-        chapterIds: config?.chapterIds ?? [],
-        difficulty: current.difficulty ?? null,
-        exclude: exclude ? [current.question || current.sentence || current.statement || ""] : [],
-      });
-      const one = Array.isArray(fresh) ? fresh[0] : (unwrap(fresh)?.[0] ?? fresh);
-      if (!one) throw new Error("The service sent nothing back.");
-      setQuestions((prev) => prev.map((q, i) =>
-        i === index ? normalise(one, current.type, current.marks) : q));
-    } catch (err) {
-      // 405 as well as 404. The endpoint does not exist, so FastAPI matches
-      // /question-papers/{paper_id} instead and answers "Method Not Allowed"
-      // to a POST. Only 404 was handled, so a teacher saw that bare phrase
-      // and had no idea what to do with it.
-      setError(
-        err.status === 404 || err.status === 405
-          ? `Rewriting one question isn't available yet — the AI service hasn't shipped that endpoint. Drop the question, or regenerate the whole paper.`
-          : (err.message || "Couldn't rewrite that question.")
-      );
     }
   };
 
@@ -267,6 +236,7 @@ export default function AutoTestPage() {
   const reset = () => {
     setStep(0);
     setQuestions([]);
+    setUnmatchedCount(0);
     setRaw(null);
     setSaved(null);
     setError("");
@@ -352,6 +322,7 @@ export default function AutoTestPage() {
         <ReviewStep
           config={config}
           questions={questions}
+          unmatchedCount={unmatchedCount}
           rawResponse={rawResponse}
           saved={saved}
           saving={saving}
@@ -365,7 +336,6 @@ export default function AutoTestPage() {
           onPrint={(paper, mode) => setPrinting({ paper, mode })}
           onSave={handleSave}
           onQuestionsChange={setQuestions}
-          onRegenerate={handleRegenerate}
         />
       )}
 
