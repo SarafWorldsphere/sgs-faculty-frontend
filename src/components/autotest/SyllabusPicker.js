@@ -90,10 +90,12 @@ export default function SyllabusPicker({ onChange, chaptersOptional = false }) {
   useEffect(() => {
     setChapters([]); setPicked([]);
     if (!subjectId) return;
-    fetchChaptersBySubject(subjectId)
+    // classId travels with the subject — without it the backend scopes to the
+    // teacher's primary class, not the one picked above.
+    fetchChaptersBySubject(subjectId, classId)
       .then((list) => setChapters(Array.isArray(list) ? list : []))
       .catch(() => {});
-  }, [subjectId]);
+  }, [subjectId, classId]);
 
   // Report upward. `onChange` is usually an inline arrow, so a new function
   // every render — keeping it in a ref stops that from re-running this effect

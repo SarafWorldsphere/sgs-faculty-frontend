@@ -116,14 +116,16 @@ export default function StudyMaterial() {
     setChapters([]); setChapterId("");
     setFiles([]);
     if (!subjectId) return;
-    fetchChaptersBySubject(subjectId)
+    // classId travels with the subject — without it the backend scopes to the
+    // teacher's primary class, not the one picked above.
+    fetchChaptersBySubject(subjectId, classId)
       .then(d => {
         const list = Array.isArray(d) ? d : [];
         setChapters(list);
         if (list.length === 1) setChapterId(String(list[0].chapter_id));
       })
       .catch(() => setChapters([]));
-  }, [subjectId]);
+  }, [subjectId, classId]);
 
   // Chapter -> files
   const loadFiles = async (id = chapterId) => {

@@ -291,9 +291,20 @@ export async function fetchSubjects(classId) {
   return data.subjects;
 }
 
-/** GET /api/v1/chapters?subject_id= */
-export async function fetchChaptersBySubject(subjectId) {
-  const data = await request(`/api/v1/chapters?subject_id=${subjectId}`);
+/**
+ * GET /api/v1/chapters?subject_id=&class_id=
+ *
+ * class_id is not optional in practice. Omitting it makes the backend fall
+ * back to the teacher's *primary* class, so a teacher who picked any other
+ * class had their choice silently evaluated against a class they were not
+ * looking at — the subject came back "not assigned to teacher" and the
+ * chapter dropdown was empty with no error. fetchSubjects above has always
+ * passed it; this call was the one that dropped it.
+ */
+export async function fetchChaptersBySubject(subjectId, classId) {
+  const qs = new URLSearchParams({ subject_id: String(subjectId) });
+  if (classId) qs.set("class_id", String(classId));
+  const data = await request(`/api/v1/chapters?${qs}`);
   return data.chapters;
 }
 

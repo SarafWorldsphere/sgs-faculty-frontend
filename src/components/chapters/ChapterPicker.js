@@ -75,14 +75,16 @@ export default function ChapterPicker({ onChapterChange }) {
   useEffect(() => {
     setChapters([]); setChapterId("");
     if (!subjectId) return;
-    fetchChaptersBySubject(subjectId)
+    // classId travels with the subject. Without it the backend scopes the
+    // lookup to the teacher's primary class instead of the one on screen.
+    fetchChaptersBySubject(subjectId, classId)
       .then(list => {
         const arr = Array.isArray(list) ? list : [];
         setChapters(arr);
         if (arr.length === 1) setChapterId(String(arr[0].chapter_id));
       })
       .catch(() => {});
-  }, [subjectId]);
+  }, [subjectId, classId]);
 
   // Notify parent whenever chapterId resolves or clears
   useEffect(() => {
