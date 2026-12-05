@@ -355,7 +355,12 @@ export default function AutoTestPage() {
           rawResponse={rawResponse}
           saved={saved}
           saving={saving}
-          error=""
+          // The real error, not "". handleSave reports every failure through
+          // setError — a missing title, a rejected request — and this was
+          // hardcoded empty, so none of them reached the screen. Clicking
+          // Save with no title did nothing at all and looked like a dead
+          // button rather than a message the teacher could act on.
+          error={error}
           onBack={reset}
           onPrint={(paper, mode) => setPrinting({ paper, mode })}
           onSave={handleSave}

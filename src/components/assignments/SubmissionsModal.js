@@ -7,12 +7,17 @@
  * This lists every student the assignment was given to, submitted first, with
  * their submission text, link or file name and marks where present.
  *
- * The file itself is not fetched here — only whether one exists and its name.
+ * The file is fetched only when a teacher clicks it, never while listing —
+ * it is a bytea blob, and a class of forty would be forty files in memory.
+ *
+ * Marks and feedback are saved per row rather than in one bulk submit. A
+ * teacher marks one paper at a time, and a single Save covering thirty rows
+ * turns one mistake into thirty.
  */
 
 import { useEffect, useState } from "react";
 import Modal from "@/components/ui/Modal";
-import { fetchAssignmentStudents } from "@/lib/api";
+import { fetchAssignmentStudents, openSubmissionFile, saveSubmissionReview } from "@/lib/api";
 
 const fmt = (d) =>
   d ? new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
@@ -25,6 +30,15 @@ export default function SubmissionsModal({ assignmentId, title, onClose }) {
   const [error, setError]     = useState("");
   const [tab, setTab]         = useState("submitted");
 
+  // Per-row editing state, keyed by student. Keyed rather than a single
+  // "currently editing" slot so a teacher can type in several rows before
+  // saving any of them, which is how marking actually goes.
+  const [drafts, setDrafts]   = useState({});
+  const [busyId, setBusyId]   = useState(null);   // file being opened
+  const [savingId, setSavingId] = useState(null);
+  const [savedId, setSavedId] = useState(null);
+  const [rowError, setRowError] = useState({});
+
   useEffect(() => {
     if (!assignmentId) return;
     let alive = true;
@@ -34,6 +48,64 @@ export default function SubmissionsModal({ assignmentId, title, onClose }) {
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [assignmentId]);
+
+  // The stored value until the teacher types; their text thereafter. Kept as
+  // strings because an empty box must stay empty rather than becoming 0.
+  const draftOf = (s) => drafts[s.student_id] ?? {
+    marks:  s.marks_obtained != null ? String(s.marks_obtained) : "",
+    remark: s.remark ?? "",
+  };
+
+  const setDraft = (studentId, patch) => {
+    setDrafts((d) => ({ ...d, [studentId]: { ...(d[studentId] ?? {}), ...patch } }));
+    setSavedId((id) => (id === studentId ? null : id));
+    setRowError((e) => (e[studentId] ? { ...e, [studentId]: "" } : e));
+  };
+
+  const isDirty = (s) => {
+    const d = drafts[s.student_id];
+    if (!d) return false;
+    const marks  = s.marks_obtained != null ? String(s.marks_obtained) : "";
+    return (d.marks ?? marks) !== marks || (d.remark ?? (s.remark ?? "")) !== (s.remark ?? "");
+  };
+
+  const openFile = async (studentId) => {
+    setBusyId(studentId);
+    setRowError((e) => ({ ...e, [studentId]: "" }));
+    try {
+      await openSubmissionFile(assignmentId, studentId);
+    } catch (err) {
+      setRowError((e) => ({ ...e, [studentId]: err.message || "Could not open the file." }));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const saveReview = async (s) => {
+    const d = draftOf(s);
+    setSavingId(s.student_id);
+    setRowError((e) => ({ ...e, [s.student_id]: "" }));
+    try {
+      const updated = await saveSubmissionReview(assignmentId, s.student_id, {
+        // An empty marks box means "leave it alone", not zero.
+        marks_obtained: d.marks === "" ? null : Number(d.marks),
+        remark: d.remark,
+      });
+      // Replace the row in place so the list shows what was stored, not what
+      // was typed — if the server trimmed or rejected part of it, that shows.
+      setData((prev) => prev && {
+        ...prev,
+        students: prev.students.map((row) =>
+          row.student_id === s.student_id ? { ...row, ...updated } : row),
+      });
+      setDrafts((all) => { const { [s.student_id]: _drop, ...rest } = all; return rest; });
+      setSavedId(s.student_id);
+    } catch (err) {
+      setRowError((e) => ({ ...e, [s.student_id]: err.message || "Could not save." }));
+    } finally {
+      setSavingId(null);
+    }
+  };
 
   const all = data?.students ?? [];
   const submitted = all.filter(s => s.submitted_at);
@@ -101,9 +173,18 @@ export default function SubmissionsModal({ assignmentId, title, onClose }) {
 
                       <div className="flex items-center gap-3 mt-1 flex-wrap">
                         {s.submitted_file_name && (
-                          <span className="text-xs" style={{ color: "#6366F1" }}>
+                          // A button, not a link: the endpoint needs the
+                          // Authorization header, which an anchor cannot send.
+                          <button
+                            type="button"
+                            onClick={() => openFile(s.student_id)}
+                            disabled={busyId === s.student_id}
+                            className="text-xs underline"
+                            style={{ color: "#6366F1", background: "none", border: 0, padding: 0, cursor: "pointer" }}
+                          >
                             📎 {s.submitted_file_name}{kb(s.submitted_file_size) ? ` · ${kb(s.submitted_file_size)}` : ""}
-                          </span>
+                            {busyId === s.student_id ? " · opening…" : ""}
+                          </button>
                         )}
                         {s.submission_link && (
                           <a
@@ -125,6 +206,60 @@ export default function SubmissionsModal({ assignmentId, title, onClose }) {
                           <span className="text-xs" style={{ color: "#94A3B8" }}>Marked submitted, no content attached</span>
                         )}
                       </div>
+
+                      {/*
+                        Marking is offered only once something has been turned
+                        in. A row with no submission is a student who has not
+                        done the work, and a marks box against it invites a
+                        grade for something nobody has read.
+                      */}
+                      {s.submitted_at && (
+                        <div className="flex items-end gap-2 mt-2 flex-wrap">
+                          <label className="text-[11px]" style={{ color: "#64748B" }}>
+                            Marks
+                            <input
+                              type="number"
+                              min={0}
+                              max={s.total_marks ?? undefined}
+                              step="0.5"
+                              value={draftOf(s).marks}
+                              onChange={(e) => setDraft(s.student_id, { marks: e.target.value })}
+                              className="block text-xs mt-0.5"
+                              style={{ width: 72, padding: "5px 7px", border: "1px solid #E2E8F0", borderRadius: 7 }}
+                            />
+                          </label>
+                          {s.total_marks != null && (
+                            <span className="text-[11px] pb-2" style={{ color: "#94A3B8" }}>/ {s.total_marks}</span>
+                          )}
+                          <label className="text-[11px] flex-1" style={{ color: "#64748B", minWidth: 180 }}>
+                            Feedback
+                            <input
+                              type="text"
+                              value={draftOf(s).remark}
+                              onChange={(e) => setDraft(s.student_id, { remark: e.target.value })}
+                              placeholder="Optional note for the student"
+                              className="block text-xs mt-0.5 w-full"
+                              style={{ padding: "5px 7px", border: "1px solid #E2E8F0", borderRadius: 7 }}
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => saveReview(s)}
+                            disabled={savingId === s.student_id || !isDirty(s)}
+                            className="text-xs font-semibold"
+                            style={{
+                              padding: "6px 12px", borderRadius: 7, border: 0, color: "#fff",
+                              background: isDirty(s) ? "#6366F1" : "#CBD5E1",
+                              cursor: isDirty(s) ? "pointer" : "default",
+                            }}
+                          >
+                            {savingId === s.student_id ? "Saving…" : savedId === s.student_id ? "Saved" : "Save"}
+                          </button>
+                        </div>
+                      )}
+                      {rowError[s.student_id] && (
+                        <p className="text-[11px] mt-1" style={{ color: "#DC2626" }}>{rowError[s.student_id]}</p>
+                      )}
                     </div>
                   </li>
                 ))}

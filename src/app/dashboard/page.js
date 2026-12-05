@@ -30,6 +30,38 @@ function DueLabel({ days }) {
   return <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full" style={{ background: "#F1F5F9", color: "#64748B" }}>In {days} days</span>;
 }
 
+/**
+ * "Mr Kumar" from whatever the record holds.
+ *
+ * There is no title or surname column — sgs_teacher_master keeps one
+ * `full_name` — so both are read off that. A title is used only when the name
+ * actually starts with one, which is what "skip the title if not captured"
+ * asks for: "Bhuvan Kumar" greets as "Kumar", never "Mr Kumar" on a guess.
+ *
+ * The surname is the last word. That is wrong for the minority who write
+ * their surname first, but it is right far more often than any other single
+ * rule, and greeting someone by the wrong part of their name is a small
+ * discourtesy where inventing a title is a factual claim about them.
+ */
+const TITLES = new Set([
+  "mr", "mrs", "ms", "miss", "mx", "dr", "prof", "professor",
+  "smt", "shri", "sri", "sr", "fr", "rev",
+]);
+
+function greetingName(fullName) {
+  const parts = String(fullName || "").trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "";
+
+  const head = parts[0].replace(/\.$/, "").toLowerCase();
+  const hasTitle = TITLES.has(head) && parts.length > 1;
+
+  const title = hasTitle ? parts[0].replace(/\.$/, "") : "";
+  const rest = hasTitle ? parts.slice(1) : parts;
+  const last = rest[rest.length - 1];
+
+  return title ? `${title} ${last}` : last;
+}
+
 export default function DashboardPage() {
   const { user } = useAuth();
   const { notes, totalNotes, isLoading } = useNotes();
@@ -299,10 +331,13 @@ export default function DashboardPage() {
             <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
             AI-Powered Classroom
           </div>
-          <p className="text-white/80 text-sm mb-1">Welcome back,</p>
           <h1 className="text-2xl sm:text-3xl font-bold mb-2" style={{ fontFamily: "var(--font-space-grotesk)" }}>
-            {user?.name || ""} 👋
+            {greetingName(user?.name) ? `Welcome, ${greetingName(user.name)}` : "Welcome"} 👋
           </h1>
+          <p className="text-white/80 text-sm max-w-lg mb-2">
+            Your classrooms, lessons, and parents, all connected for effortless
+            progress — powered by SWAIS AI.
+          </p>
           <p className="text-white/80 text-sm max-w-lg">
             {user?.class ? `Managing Class ${user.class}${user?.section ? `-${user.section}` : ""}` : ""}
             {user?.subject ? ` · ${user.subject}` : ""} &nbsp;·&nbsp;

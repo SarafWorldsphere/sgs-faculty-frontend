@@ -499,6 +499,43 @@ export async function fetchAssignmentStudents(assignmentId) {
   return request(withClass(`/api/v1/assignments/${assignmentId}/students`));
 }
 
+/**
+ * Open one student's submitted file in a new tab.
+ *
+ * Fetched rather than linked, because the endpoint needs the Authorization
+ * header and a plain anchor cannot send one. The blob URL is revoked on a
+ * timer: revoking immediately races the tab that is still loading it, and
+ * never revoking leaks the file for as long as the page is open.
+ */
+export async function openSubmissionFile(assignmentId, studentId) {
+  // Not request(): that parses the body as JSON, and this one returns a PDF
+  // or an image. The token is attached the same way request() does it.
+  const path = withClass(
+    `/api/v1/assignments/${assignmentId}/submissions/${studentId}/file`
+  );
+  const token = getToken();
+  const res = await fetch(`${API_BASE}${path}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!res.ok) {
+    let detail = `Could not open the file (${res.status})`;
+    try { detail = (await res.json())?.detail || detail; } catch { /* not JSON */ }
+    throw new Error(detail);
+  }
+  const blob = await res.blob();
+  const href = URL.createObjectURL(blob);
+  window.open(href, "_blank", "noopener,noreferrer");
+  setTimeout(() => URL.revokeObjectURL(href), 60_000);
+}
+
+/** Record marks and feedback against one student's submission. */
+export async function saveSubmissionReview(assignmentId, studentId, review) {
+  return request(
+    withClass(`/api/v1/assignments/${assignmentId}/submissions/${studentId}`),
+    { method: "PATCH", body: JSON.stringify(review) }
+  );
+}
+
 /* ── Parent conversations ────────────────────────────────────────────────────
    The teacher's side of the Communication Centre. A parent starts a thread
    about their child and addresses it to one teacher; these read it and reply.

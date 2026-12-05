@@ -136,7 +136,7 @@ function Blank({ q, onWrite }) {
   );
 }
 
-function QuestionRow({ q, busy, onRewrite, onReplace, onDrop, onWrite }) {
+function QuestionRow({ q, busy, onRewrite, onReplace, onDrop, onWrite, onText }) {
   const options = q.options ?? [];
   const correct = q.answer_index;
   const text = q.question ?? q.sentence ?? q.statement ?? "";
@@ -154,7 +154,27 @@ function QuestionRow({ q, busy, onRewrite, onReplace, onDrop, onWrite }) {
           <Blank q={q} onWrite={onWrite} />
         ) : (
           <>
-            <p style={{ margin: "0 0 7px", fontSize: 13, color: "#0F172A" }}>{text}</p>
+            {q.userWritten ? (
+              // A textarea, not an input: questions run to two or three lines
+              // more often than not, and a single-line box hides the start of
+              // what has been typed.
+              <textarea
+                value={text}
+                onChange={(e) => onText?.(e.target.value)}
+                disabled={busy}
+                rows={2}
+                placeholder="Type the question"
+                style={{
+                  width: "100%", boxSizing: "border-box", margin: "0 0 7px",
+                  fontSize: 13, color: "#0F172A", lineHeight: 1.5,
+                  border: "1px solid #FDE68A", borderRadius: 7, padding: "7px 9px",
+                  background: "#FFFBEB", fontFamily: "inherit", resize: "vertical",
+                  outline: "none",
+                }}
+              />
+            ) : (
+              <p style={{ margin: "0 0 7px", fontSize: 13, color: "#0F172A" }}>{text}</p>
+            )}
             {options.length > 0 && (
               <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0,1fr))", gap: 6 }}>
                 {options.map((opt, i) => {
@@ -236,8 +256,18 @@ export default function ReviewStep({
   const dropAt = (index) =>
     onQuestionsChange(questions.filter((_, i) => i !== index));
 
+  // userWritten is what tells the row to show an editable box rather than a
+  // paragraph. Without it, clearing `pending` dropped the question into the
+  // normal view with an empty `question` — so the teacher saw a blank line and
+  // the answer options, and had nowhere to type. "Write it myself" appeared to
+  // do nothing except remove the one explanation on screen.
   const writeAt = (index) =>
-    onQuestionsChange(questions.map((q, i) => (i === index ? { ...q, pending: false, question: "" } : q)));
+    onQuestionsChange(questions.map((q, i) =>
+      (i === index ? { ...q, pending: false, userWritten: true, question: "" } : q)));
+
+  const setTextAt = (index, value) =>
+    onQuestionsChange(questions.map((q, i) =>
+      (i === index ? { ...q, question: value } : q)));
 
   // The review list is flat; sections are a view over it. An action needs the
   // index in the flat list, so each rendered question carries it.
@@ -294,6 +324,7 @@ export default function ReviewStep({
                     onReplace={() => act(index, () => onRegenerate?.(index, true))}
                     onDrop={() => dropAt(index)}
                     onWrite={() => writeAt(index)}
+                    onText={(value) => setTextAt(index, value)}
                   />
                 );
               })}
