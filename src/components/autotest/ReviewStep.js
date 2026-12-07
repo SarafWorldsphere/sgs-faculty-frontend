@@ -350,8 +350,10 @@ export default function ReviewStep({
             </p>
           ) : (
             <button type="button" onClick={() => onSave(asPaper())} disabled={saving}
-              className="ai-gradient"
-              style={{ ...btn, border: 0, color: "#fff", opacity: saving ? 0.6 : 1 }}>
+              style={{ ...btn, border: 0, color: "#fff", opacity: saving ? 0.6 : 1,
+                       // Set inline: btn's background "#fff" overrode the
+                       // ai-gradient class — white text on a white button.
+                       background: "linear-gradient(135deg, #6366F1 0%, #8B5CF6 50%, #06B6D4 100%)" }}>
               {saving ? "Saving…" : "Save paper"}
             </button>
           )}

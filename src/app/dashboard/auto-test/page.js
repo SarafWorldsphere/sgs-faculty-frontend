@@ -16,12 +16,9 @@ import ConfigStep from "@/components/autotest/ConfigStep";
 import ReviewStep from "@/components/autotest/ReviewStep";
 import PrintSheet from "@/components/autotest/PrintSheet";
 import SavedPapers from "@/components/autotest/SavedPapers";
-import Modal from "@/components/ui/Modal";
 import {
   generateQuestionPaper, saveQuestionPaper,
 } from "@/lib/api";
-import { saveBlueprint } from "@/lib/savedBlueprints";
-import { questionTypeLabel } from "@/lib/testBlueprints";
 
 const STEPS = ["Configure", "Review", "Print"];
 
@@ -175,7 +172,6 @@ function GeneratingStep({ config }) {
 export default function AutoTestPage() {
   const [step, setStep]           = useState(0);
   const [config, setConfig]       = useState(null);
-  const [initial, setInitial]     = useState(null);   // a blueprint being reused
   const [questions, setQuestions] = useState([]);
   const [unmatchedCount, setUnmatchedCount] = useState(0);
   const [rawResponse, setRaw]     = useState(null);
@@ -185,9 +181,6 @@ export default function AutoTestPage() {
   const [saved, setSaved]         = useState(null);
   const [saving, setSaving]       = useState(false);
   const [savedKey, setSavedKey]   = useState(0);
-
-  const [namingFor, setNamingFor] = useState(null);   // config pending a blueprint name
-  const [blueprintName, setName]  = useState("");
 
   const handleGenerate = async (cfg) => {
     setConfig(cfg);
@@ -240,20 +233,6 @@ export default function AutoTestPage() {
     setRaw(null);
     setSaved(null);
     setError("");
-  };
-
-  const confirmBlueprintName = () => {
-    if (!blueprintName.trim() || !namingFor) return;
-    saveBlueprint(blueprintName, namingFor);
-    setNamingFor(null);
-    setName("");
-    setSavedKey((k) => k + 1);
-  };
-
-  const useBlueprint = (b) => {
-    setInitial(b);
-    reset();
-    if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   return (
@@ -310,12 +289,7 @@ export default function AutoTestPage() {
       )}
 
       {step === 0 && (
-        <ConfigStep
-          key={initial?.id ?? "fresh"}
-          initial={initial}
-          onGenerate={handleGenerate}
-          onSaveBlueprint={(cfg) => { setNamingFor(cfg); setName(""); }}
-        />
+        <ConfigStep onGenerate={handleGenerate} />
       )}
       {step === 1 && <GeneratingStep config={config} />}
       {step === 2 && (
@@ -342,7 +316,6 @@ export default function AutoTestPage() {
       <SavedPapers
         refreshKey={savedKey}
         onPrint={(paper, mode) => setPrinting({ paper, mode })}
-        onUseBlueprint={useBlueprint}
       />
 
       <PrintSheet
@@ -351,37 +324,6 @@ export default function AutoTestPage() {
         onDone={() => setPrinting(null)}
       />
 
-      <Modal isOpen={!!namingFor} onClose={() => setNamingFor(null)} title="Save as blueprint" maxWidth="max-w-md">
-        <div className="px-6 py-5">
-          <p className="text-sm mb-4" style={{ color: "#64748B" }}>
-            Keeps the test type, the blueprint and the difficulty mix — not the chapters, which
-            change with every paper.
-          </p>
-          <label className="block text-xs font-semibold mb-1.5" style={{ color: "#475569" }}>Name</label>
-          <input
-            value={blueprintName}
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") confirmBlueprintName(); }}
-            placeholder="PT — Science standard"
-            autoFocus
-            className="w-full px-3 py-2.5 text-sm rounded-xl outline-none"
-            style={{ border: "1.5px solid #E2E8F0", color: "#0F172A" }} />
-          {namingFor && (
-            <p className="text-xs mt-2" style={{ color: "#94A3B8" }}>
-              {namingFor.blueprint?.map((b) => `${b.count} × ${questionTypeLabel(b.id)}`).join(", ")}
-            </p>
-          )}
-          <div className="mt-5 flex justify-end gap-2.5">
-            <button onClick={() => setNamingFor(null)}
-              className="px-4 py-2 rounded-xl text-sm font-semibold cursor-pointer"
-              style={{ border: "1.5px solid #E2E8F0", color: "#334155" }}>Cancel</button>
-            <button onClick={confirmBlueprintName} disabled={!blueprintName.trim()}
-              className="px-4 py-2 rounded-xl text-sm font-semibold text-white cursor-pointer ai-gradient disabled:opacity-60 disabled:cursor-not-allowed">
-              Save
-            </button>
-          </div>
-        </div>
-      </Modal>
     </div>
   );
 }

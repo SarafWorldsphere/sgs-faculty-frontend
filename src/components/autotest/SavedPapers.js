@@ -1,10 +1,7 @@
 "use client";
 
 /**
- * Papers and blueprints kept from before.
- *
- * Two lists side by side because they answer two different questions: "print
- * the one I made last week" and "set up another one like the last one".
+ * Papers kept from before.
  *
  * There is no Assign here, and that is deliberate. Assigning wrote rows into
  * the assignment tables that nothing reads — there is no student app, and the
@@ -16,7 +13,6 @@
 import { useEffect, useState } from "react";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { fetchQuestionPapers, fetchQuestionPaper, deleteQuestionPaper } from "@/lib/api";
-import { listBlueprints, deleteBlueprint, describeBlueprint } from "@/lib/savedBlueprints";
 
 const card = {
   background: "#fff", borderRadius: 16,
@@ -44,15 +40,13 @@ function Head({ title, hint, right }) {
   );
 }
 
-export default function SavedPapers({ refreshKey, onPrint, onUseBlueprint }) {
+export default function SavedPapers({ refreshKey, onPrint }) {
   const [papers, setPapers]   = useState([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId]   = useState(null);
   const [target, setTarget]   = useState(null);   // paper pending delete
   const [error, setError]     = useState("");
   const [tick, setTick]       = useState(0);
-
-  const [blueprints, setBlueprints] = useState([]);
 
   // `loading` starts true and is only ever cleared — a refresh after Save or
   // Delete replaces the list in place rather than flashing the skeleton.
@@ -64,10 +58,6 @@ export default function SavedPapers({ refreshKey, onPrint, onUseBlueprint }) {
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [refreshKey, tick]);
-
-  // localStorage is only readable in the browser, so never during the server
-  // render — read it after mount.
-  useEffect(() => { setBlueprints(listBlueprints()); }, [refreshKey]);
 
   // List rows are summaries; printing needs the full paper.
   const withFull = async (id, mode) => {
@@ -136,43 +126,6 @@ export default function SavedPapers({ refreshKey, onPrint, onUseBlueprint }) {
             ))}
           </ul>
         )}
-      </div>
-
-      <div style={{ ...card, flex: "1 1 300px", minWidth: 0 }}>
-        <Head
-          title="Saved blueprints"
-          hint="Start the next paper from one of these instead of setting it up again."
-        />
-        {blueprints.length === 0 ? (
-          <p style={{ padding: "18px 0", textAlign: "center", fontSize: 13, color: "#94A3B8" }}>
-            None yet — set up a paper and click Save as blueprint.
-          </p>
-        ) : (
-          <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
-            {blueprints.map((b) => (
-              <li key={b.id} style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center",
-                                      padding: "11px 0", borderTop: "1px solid #F1F5F9" }}>
-                <div style={{ flex: "1 1 150px", minWidth: 0 }}>
-                  <b style={{ display: "block", fontSize: 13, color: "#0F172A", fontWeight: 600,
-                              overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{b.name}</b>
-                  <span style={{ display: "block", fontSize: 11.5, color: "#94A3B8" }}>{describeBlueprint(b)}</span>
-                </div>
-                <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
-                  <button type="button" onClick={() => onUseBlueprint(b)} style={small}>Use</button>
-                  <button type="button" aria-label={`Delete ${b.name}`}
-                    onClick={() => setBlueprints(deleteBlueprint(b.id))}
-                    style={{ ...small, borderColor: "#FECACA", color: "#DC2626" }}>✕</button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        <p style={{ margin: "14px 0 0", padding: "11px 13px", borderRadius: 11, background: "#F8FAFC",
-                    border: "1px solid #E2E8F0", fontSize: 11.5, lineHeight: 1.55, color: "#64748B" }}>
-          Blueprints are kept in this browser, not on the server — they are how you like to shape a
-          paper, not school data.
-        </p>
       </div>
 
       <ConfirmDialog
