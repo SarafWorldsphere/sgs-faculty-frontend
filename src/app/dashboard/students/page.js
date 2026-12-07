@@ -57,7 +57,16 @@ function PercentBar({ value }) {
 }
 
 /* ─── Notify Parent Modal ──────────────────────────────────────────── */
-function NotifyModal({ student, onClose }) {
+/**
+ * Inform one parent, or every selected student's parent at once.
+ *
+ * `students` is the bulk form; `student` the single. One component rather
+ * than two so the four notification types, the wording and the sending
+ * behaviour cannot drift apart between the row action and the bulk action.
+ */
+function NotifyModal({ student, students, onClose }) {
+  const recipients = students?.length ? students : (student ? [student] : []);
+  const isBulk = recipients.length > 1;
   const [msgType, setMsgType] = useState("performance");
   const [message, setMessage] = useState("");
   const [sent,    setSent]    = useState(false);
@@ -74,17 +83,33 @@ function NotifyModal({ student, onClose }) {
 
   // This used to be `setSent(true)` and nothing else — the modal claimed the
   // parent had been notified while storing nothing and telling no one.
+  const [failed, setFailed] = useState(0);
+
   const handleSend = async () => {
-    if (!message.trim() || sending) return;
+    if (!message.trim() || sending || recipients.length === 0) return;
     setSending(true);
     setError("");
     try {
-      await sendParentNotification({
-        studentId: student.student_id,
-        type: msgType,
-        message: message.trim(),
-      });
-      setSent(true);
+      // allSettled, not all: one student whose parent record is missing must
+      // not stop the message reaching the other twenty-nine. The count of
+      // failures is reported rather than swallowed.
+      const results = await Promise.allSettled(
+        recipients.map((r) =>
+          sendParentNotification({
+            studentId: r.student_id,
+            type: msgType,
+            message: message.trim(),
+          })
+        )
+      );
+      const bad = results.filter((x) => x.status === "rejected").length;
+      setFailed(bad);
+      if (bad === results.length) {
+        const first = results.find((x) => x.status === "rejected");
+        setError(first?.reason?.message || "Could not send. Please try again.");
+      } else {
+        setSent(true);
+      }
     } catch (err) {
       setError(err.message || "Could not send. Please try again.");
     } finally {
@@ -110,10 +135,15 @@ function NotifyModal({ student, onClose }) {
               </div>
               <h3 className="text-base font-bold mb-1" style={{ color: "#0F172A" }}>Notification Sent!</h3>
               <p className="text-sm" style={{ color: "#94A3B8" }}>
-                Parent of <span className="font-semibold" style={{ color: "#6366F1" }}>{student.full_name}</span> has been notified.
+                Parent of <span className="font-semibold" style={{ color: "#6366F1" }}>{isBulk ? `${recipients.length - failed} students` : recipients[0]?.full_name}</span> {isBulk ? "have" : "has"} been notified.
+              {failed > 0 && (
+                <span className="block mt-1 text-xs" style={{ color: "#B45309" }}>
+                  {failed} could not be sent — most likely no parent on record.
+                </span>
+              )}
               </p>
-              {student.guardian_phone && (
-                <p className="text-xs mt-1 font-mono" style={{ color: "#94A3B8" }}>📱 {student.guardian_phone}</p>
+              {!isBulk && recipients[0]?.guardian_phone && (
+                <p className="text-xs mt-1 font-mono" style={{ color: "#94A3B8" }}>📱 {recipients[0].guardian_phone}</p>
               )}
               <button onClick={onClose}
                 className="mt-5 px-5 py-2 rounded-xl text-sm font-semibold cursor-pointer transition-all"
@@ -132,8 +162,10 @@ function NotifyModal({ student, onClose }) {
                     Inform Parent
                   </h2>
                   <p className="text-xs mt-0.5" style={{ color: "#94A3B8" }}>
-                    {student.full_name} &nbsp;·&nbsp;
-                    <span className="font-mono">{student.guardian_phone || "No phone on record"}</span>
+                    {isBulk ? `${recipients.length} students selected` : recipients[0]?.full_name} &nbsp;·&nbsp;
+                    <span className="font-mono">{isBulk
+                      ? `${recipients.filter(r => r.guardian_phone).length} with a phone on record`
+                      : (recipients[0]?.guardian_phone || "No phone on record")}</span>
                   </p>
                 </div>
                 <button onClick={onClose} className="p-1.5 rounded-lg cursor-pointer"
@@ -156,8 +188,8 @@ function NotifyModal({ student, onClose }) {
                   </svg>
                 </div>
                 <div>
-                  <p className="text-xs font-semibold" style={{ color: "#0F172A" }}>{student.guardian_name || "Parent / Guardian"}</p>
-                  <p className="text-xs font-mono" style={{ color: "#94A3B8" }}>{student.guardian_phone || "—"}</p>
+                  <p className="text-xs font-semibold" style={{ color: "#0F172A" }}>{isBulk ? "Parents / Guardians" : (recipients[0]?.guardian_name || "Parent / Guardian")}</p>
+                  <p className="text-xs font-mono" style={{ color: "#94A3B8" }}>{isBulk ? `${recipients.length} recipients` : (recipients[0]?.guardian_phone || "—")}</p>
                 </div>
               </div>
 
@@ -184,7 +216,7 @@ function NotifyModal({ student, onClose }) {
                 value={message}
                 onChange={e => setMessage(e.target.value)}
                 rows={4}
-                placeholder={`Write your message to ${student.guardian_name || "the parent"}…`}
+                placeholder={`Write your message to ${isBulk ? "these parents" : (recipients[0]?.guardian_name || "the parent")}…`}
                 className="w-full px-3 py-2.5 text-sm rounded-xl resize-none focus:outline-none transition-all"
                 style={{ border: "1.5px solid #E2E8F0", color: "#0F172A" }}
                 onFocus={e => { e.target.style.border = "1.5px solid #6366F1"; e.target.style.boxShadow = "0 0 0 3px rgba(99,102,241,0.1)"; }}
@@ -763,6 +795,7 @@ export default function StudentsPage() {
   const [assignStudent, setAssignStudent] = useState(null);
   const [selectedIds,   setSelectedIds]   = useState(new Set());
   const [bulkAssignOpen,setBulkAssignOpen]= useState(false);
+  const [bulkNotifyOpen,setBulkNotifyOpen]= useState(false);
 
   const toggleSelect = (id) => {
     setSelectedIds(prev => {
@@ -1057,6 +1090,12 @@ export default function StudentsPage() {
       {assignStudent && (
         <AssignModal students={[assignStudent]} onClose={() => setAssignStudent(null)} />
       )}
+      {bulkNotifyOpen && (
+        <NotifyModal
+          students={students.filter(s => selectedIds.has(s.student_id))}
+          onClose={() => setBulkNotifyOpen(false)}
+        />
+      )}
       {bulkAssignOpen && (
         <AssignModal
           students={students.filter(s => selectedIds.has(s.student_id))}
@@ -1085,6 +1124,18 @@ export default function StudentsPage() {
             onMouseEnter={e => e.currentTarget.style.color = "white"}
             onMouseLeave={e => e.currentTarget.style.color = "#94A3B8"}>
             Clear
+          </button>
+          {/* Inform Parents for every selected student. The notification
+              type is chosen inside the dialog, same as the row action. */}
+          <button onClick={() => setBulkNotifyOpen(true)}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer transition-all"
+            style={{ background: "rgba(255,255,255,0.08)", color: "white", border: "1px solid rgba(255,255,255,0.18)" }}
+            onMouseEnter={e => e.currentTarget.style.background = "rgba(255,255,255,0.16)"}
+            onMouseLeave={e => e.currentTarget.style.background = "rgba(255,255,255,0.08)"}>
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+            </svg>
+            Inform Parents
           </button>
           <button onClick={() => setBulkAssignOpen(true)}
             className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white cursor-pointer transition-all"
