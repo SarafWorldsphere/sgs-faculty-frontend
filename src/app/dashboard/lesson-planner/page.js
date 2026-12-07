@@ -309,6 +309,8 @@ function PlanForm({ plan, onSave, saving, saved }) {
 }
 
 /* ── Saved plans list ───────────────────────────────────────────────── */
+const SHOW_PLAN_DELETE = false;
+
 function SavedPlans({ plans, onDelete, onLoad }) {
   if (plans.length === 0) {
     return (
@@ -356,6 +358,9 @@ function SavedPlans({ plans, onDelete, onLoad }) {
               onMouseLeave={e => e.currentTarget.style.background = "#EEF2FF"}>
               View
             </button>
+            {/* Delete is hidden: saved lesson plans are kept. Set
+                SHOW_PLAN_DELETE to true to bring the button back. */}
+            {SHOW_PLAN_DELETE && (
             <button onClick={() => onDelete(p.lesson_plan_id)}
               className="p-1.5 rounded-lg cursor-pointer transition-all"
               style={{ color: "#94A3B8" }}
@@ -365,6 +370,7 @@ function SavedPlans({ plans, onDelete, onLoad }) {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
               </svg>
             </button>
+            )}
           </div>
         </div>
       ))}
