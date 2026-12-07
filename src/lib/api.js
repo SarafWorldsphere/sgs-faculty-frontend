@@ -584,3 +584,23 @@ export async function fetchMonthlyMarks(month, subject) {
   if (subject && subject !== "all") qs.set("subject", subject);
   return request(withClass(`/api/v1/assessments/monthly?${qs.toString()}`));
 }
+
+/**
+ * The configured test types and competitive patterns for Auto Test.
+ *
+ * These used to be constants in the bundle. They now come from the backend
+ * so marks totals and question mixes can change without a deploy.
+ *
+ * Resolves null rather than throwing: the Auto Test screen falls back to the
+ * built-in defaults, which is better than a Configure step that will not
+ * draw because a lookup failed.
+ */
+export async function fetchExamBlueprints() {
+  try {
+    const data = await request("/api/v1/exam-blueprints");
+    if (!data || !Array.isArray(data.testTypes) || data.testTypes.length === 0) return null;
+    return { testTypes: data.testTypes, examPatterns: data.examPatterns ?? [] };
+  } catch {
+    return null;
+  }
+}
