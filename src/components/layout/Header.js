@@ -19,47 +19,53 @@ export default function Header({ onMenuToggle }) {
     user?.subject ||
     null;
   const [notices, setNotices] = useState([]);
-  // The bell used to show a permanent red dot whenever any announcement
-  // existed. It now counts announcements newer than the last time this
-  // teacher opened the panel. Stored per teacher so a shared machine does
-  // not clear someone else's badge; localStorage only, so it is per device.
-  const [lastSeen, setLastSeen] = useState(() => {
-    if (typeof window === "undefined") return null;
-    try { return localStorage.getItem(`swais_notices_seen_${user?.email || "anon"}`); }
-    catch { return null; }   // private mode — badge then shows everything
-  });
+  // Opening the panel marks every announcement in it as read. What was read
+  // is kept as notice ids, per teacher, in localStorage (so per device).
+  //
+  // It used to be a "last opened" timestamp, which broke two ways:
+  //  - the key was read on first render, before AuthContext had loaded the
+  //    user, so it read "..._anon" while writes went to "..._<email>" — every
+  //    new login started from nothing and showed 9+ again;
+  //  - notice_date is the event date, and a notice dated in the future stayed
+  //    "newer than last opened" however often the panel was opened.
+  const email = user?.email?.trim().toLowerCase() || "";
+  const readKey = `swais_notices_read_${email}`;
+  const [readIds, setReadIds] = useState([]);
   const [showNotices, setShowNotices] = useState(false);
 
-  const seenKey = `swais_notices_seen_${user?.email || "anon"}`;
+  useEffect(() => {
+    if (!email) return;
+    try {
+      const saved = JSON.parse(localStorage.getItem(readKey) || "[]");
+      setReadIds(Array.isArray(saved) ? saved.map(String) : []);
+    } catch { setReadIds([]); }   // private mode or bad JSON — show all as unread
+  }, [email, readKey]);
 
-  // A notice with no date can't be compared, so it counts as unread once and
-  // stops counting after the panel is opened.
-  const unreadCount = notices.filter(n => {
-    if (!lastSeen) return true;
-    const when = n.notice_date || n.created_at;
-    return when ? new Date(when) > new Date(lastSeen) : false;
-  }).length;
+  const unreadCount = notices.filter(n => !readIds.includes(String(n.notice_id))).length;
 
   const openNotices = () => {
     setShowNotices(v => {
       const next = !v;
-      if (next) {
-        const now = new Date().toISOString();
-        try { localStorage.setItem(seenKey, now); } catch { /* ignore */ }
-        setLastSeen(now);
+      if (next && email) {
+        const ids = notices.map(n => String(n.notice_id));
+        try { localStorage.setItem(readKey, JSON.stringify(ids)); } catch { /* ignore */ }
+        setReadIds(ids);
       }
       return next;
     });
   };
 
+  // Keyed on email so a token set by AuthContext after this mounts (SSO
+  // redirect) still gets a fetch.
   useEffect(() => {
+    if (!email) return;
     const token = localStorage.getItem("swais_faculty_token");
     if (!token) return;
     fetch(`${API}/api/v1/notices`, { headers: { Authorization: `Bearer ${token}` } })
       .then(r => r.ok ? r.json() : Promise.reject())
       .then(d => setNotices(d.notices || []))
       .catch(() => setNotices([]));
-  }, []);
+  }, [email]);
 
 
   return (

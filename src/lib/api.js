@@ -429,7 +429,13 @@ export async function regenerateQuestion({ type, marks, chapterIds, difficulty, 
 export async function fetchQuestionTypeCapabilities() {
   try {
     const data = await request("/api/v1/question-papers/capabilities");
-    return Array.isArray(data?.questionTypes) ? data.questionTypes : null;
+    if (!Array.isArray(data?.questionTypes)) return null;
+    // The backend sends objects ({ id, label, aiGenerated }); the caller checks
+    // ids with includes(), so objects marked every type "Waiting on AI service".
+    return data.questionTypes
+      .filter((t) => typeof t === "string" || t?.aiGenerated !== false)
+      .map((t) => (typeof t === "string" ? t : t?.id))
+      .filter(Boolean);
   } catch {
     return null;
   }
