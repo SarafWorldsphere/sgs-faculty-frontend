@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { todayISO } from "@/lib/dates";
+import { withClass } from "@/lib/activeClass";
 import ChapterPicker from "@/components/chapters/ChapterPicker";
 
 const API = process.env.NEXT_PUBLIC_API_BASE_URL;
@@ -420,7 +421,9 @@ export default function LessonPlannerPage() {
     setPlan(null);
     setSaved(false);
     try {
-      const res = await fetch(`${API}/api/v1/lesson-plans/generate`, {
+      // withClass: the class picked in the header, so the form prints its
+      // name instead of the teacher's primary class id.
+      const res = await fetch(withClass(`${API}/api/v1/lesson-plans/generate`), {
         method: "POST",
         headers,
         body: JSON.stringify({
