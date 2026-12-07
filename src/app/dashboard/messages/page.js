@@ -3,9 +3,13 @@
 /**
  * Messages — the teacher's side of the parent-teacher Communication Centre.
  *
- * A list of threads on the left, the selected thread on the right. Parents
- * start the conversation; a teacher reads and replies. Opening a thread marks
- * the parent's messages read, which is what clears the unread badge.
+ * Laid out like a phone inbox. On a phone the list and the open thread each
+ * take the whole screen, with a back arrow in the thread; from md up they sit
+ * side by side. The two-column grid used to apply at every width, so on a
+ * phone the thread was squeezed into a strip beside the list.
+ *
+ * Parents start the conversation; a teacher reads and replies. Opening a
+ * thread marks the parent's messages read, which is what clears the badge.
  *
  * Not scoped to the selected class: a parent writes to a teacher, so the
  * teacher should see the thread whichever class the child is in.
@@ -29,9 +33,47 @@ function when(value) {
   return d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 }
 
+function timeOnly(value) {
+  if (!value) return "";
+  return new Date(value).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+}
+
+/** "Today", "Yesterday", or "20 Nov 2026" — the divider between days. */
+function dayLabel(value) {
+  const d = new Date(value);
+  const today = new Date();
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  if (d.toDateString() === today.toDateString()) return "Today";
+  if (d.toDateString() === yesterday.toDateString()) return "Yesterday";
+  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+}
+
 function initials(name) {
   if (!name) return "?";
   return name.trim().split(/\s+/).slice(0, 2).map((p) => p[0]).join("").toUpperCase();
+}
+
+// One colour per student, stable across renders, so a teacher with many
+// threads can tell them apart at a glance.
+const AVATARS = [
+  ["#EEF2FF", "#4F46E5"], ["#F0FDF4", "#059669"], ["#FFF7ED", "#D97706"],
+  ["#FDF4FF", "#7C3AED"], ["#ECFEFF", "#0891B2"], ["#FEF2F2", "#DC2626"],
+];
+function avatarColours(name) {
+  let h = 0;
+  for (const ch of name || "") h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return AVATARS[h % AVATARS.length];
+}
+
+function Avatar({ name, size = 40 }) {
+  const [bg, fg] = avatarColours(name);
+  return (
+    <div className="rounded-full flex items-center justify-center font-bold shrink-0"
+      style={{ width: size, height: size, background: bg, color: fg, fontSize: size * 0.34 }}>
+      {initials(name)}
+    </div>
+  );
 }
 
 export default function MessagesPage() {
@@ -47,6 +89,7 @@ export default function MessagesPage() {
   const [sendError, setSendError] = useState(null);
 
   const endRef = useRef(null);
+  const inputRef = useRef(null);
 
   const loadInbox = useCallback(
     () =>
@@ -85,6 +128,14 @@ export default function MessagesPage() {
     endRef.current?.scrollIntoView({ block: "end" });
   }, [threadData]);
 
+  // The reply box grows with what is typed, up to a few lines.
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+  }, [draft]);
+
   const conversations = useMemo(() => inbox?.conversations ?? [], [inbox]);
   const loading = inbox === null;
   const error = inbox?.error ?? null;
@@ -95,6 +146,21 @@ export default function MessagesPage() {
     () => conversations.find((c) => c.conv_id === openId) ?? null,
     [conversations, openId]
   );
+
+  // Messages with a day divider wherever the date changes.
+  const timeline = useMemo(() => {
+    const out = [];
+    let lastDay = null;
+    for (const m of threadData?.messages || []) {
+      const day = m.created_at ? new Date(m.created_at).toDateString() : null;
+      if (day && day !== lastDay) {
+        out.push({ divider: true, key: `d-${day}`, label: dayLabel(m.created_at) });
+        lastDay = day;
+      }
+      out.push({ key: m.message_id, m });
+    }
+    return out;
+  }, [threadData]);
 
   async function send(e) {
     e.preventDefault();
@@ -118,19 +184,26 @@ export default function MessagesPage() {
     }
   }
 
-  return (
-    <div className="max-w-7xl mx-auto space-y-5 animate-fade-in">
+  const threadOpen = openId != null;
+  // Fills the screen below the app header on a phone; a fixed share of it on
+  // larger screens. dvh so the mobile address bar does not push the reply
+  // box off the bottom.
+  const panelHeight = "h-[calc(100dvh-8.5rem)] md:h-[calc(100dvh-13rem)] md:min-h-[480px]";
 
-      {/* Header */}
-      <div>
-        <div className="flex items-center gap-2 mb-0.5">
-          <div className="w-8 h-8 rounded-lg ai-gradient flex items-center justify-center">
+  return (
+    <div className="max-w-7xl mx-auto space-y-4 animate-fade-in">
+
+      {/* Page header — hidden on a phone while a thread is open, to give the
+          conversation the room. */}
+      <div className={threadOpen ? "hidden md:block" : ""}>
+        <div className="flex items-center gap-2.5 mb-0.5">
+          <div className="w-9 h-9 rounded-xl ai-gradient flex items-center justify-center shrink-0">
             <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
                 d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.9 9.9 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
             </svg>
           </div>
-          <h1 className="text-2xl font-bold" style={{ color: "#F1F5F9", fontFamily: "var(--font-space-grotesk)" }}>
+          <h1 className="text-xl md:text-2xl font-bold" style={{ color: "#F1F5F9", fontFamily: "var(--font-space-grotesk)" }}>
             Messages
           </h1>
           {unreadTotal > 0 && (
@@ -140,7 +213,7 @@ export default function MessagesPage() {
             </span>
           )}
         </div>
-        <p className="text-sm pl-10" style={{ color: "#94A3B8" }}>
+        <p className="text-xs md:text-sm pl-[46px]" style={{ color: "#94A3B8" }}>
           Messages from parents about their children
         </p>
       </div>
@@ -162,126 +235,188 @@ export default function MessagesPage() {
           </p>
         </div>
       ) : (
-        <div className="grid gap-4" style={{ gridTemplateColumns: "minmax(260px, 340px) 1fr" }}>
+        <div className={`md:grid md:grid-cols-[minmax(260px,340px)_1fr] md:gap-4 ${panelHeight}`}>
 
-          {/* Thread list */}
-          <div className="bg-white rounded-2xl overflow-hidden self-start"
-            style={{ border: "1px solid rgba(99,102,241,0.08)", maxHeight: "70vh", overflowY: "auto" }}>
-            {conversations.map((c) => {
-              const active = c.conv_id === openId;
-              return (
-                <button key={c.conv_id} onClick={() => setOpenId(c.conv_id)}
-                  className="w-full text-left px-4 py-3 cursor-pointer transition-colors"
-                  style={{
-                    borderBottom: "1px solid #F1F5F9",
-                    background: active ? "#EEF2FF" : "transparent",
-                  }}>
-                  <div className="flex items-start gap-2.5">
-                    <div className="w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0"
-                      style={{ background: "#F5F3FF", color: "#6D28D9" }}>
-                      {initials(c.student_name)}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <p className="text-sm font-semibold truncate" style={{ color: "#0F172A" }}>
-                          {c.student_name || "Student"}
-                        </p>
-                        <span className="text-[10px] shrink-0" style={{ color: "#94A3B8" }}>{when(c.last_at)}</span>
+          {/* Thread list — the whole screen on a phone until one is opened. */}
+          <div className={`${threadOpen ? "hidden md:flex" : "flex"} flex-col h-full bg-white rounded-2xl overflow-hidden`}
+            style={{ border: "1px solid rgba(99,102,241,0.08)" }}>
+            <div className="px-4 py-3 flex items-center justify-between shrink-0"
+              style={{ borderBottom: "1px solid #F1F5F9" }}>
+              <p className="text-xs font-bold uppercase tracking-widest" style={{ color: "#94A3B8" }}>
+                Conversations
+              </p>
+              <span className="text-[11px] font-semibold" style={{ color: "#94A3B8" }}>{conversations.length}</span>
+            </div>
+            <div className="flex-1 overflow-y-auto">
+              {conversations.map((c) => {
+                const active = c.conv_id === openId;
+                const unread = c.unread > 0;
+                return (
+                  <button key={c.conv_id} onClick={() => setOpenId(c.conv_id)}
+                    className="w-full text-left px-4 py-3.5 cursor-pointer transition-colors hover:bg-slate-50"
+                    style={{
+                      borderBottom: "1px solid #F1F5F9",
+                      background: active ? "#EEF2FF" : undefined,
+                      boxShadow: active ? "inset 3px 0 0 #6366F1" : undefined,
+                    }}>
+                    <div className="flex items-center gap-3">
+                      <Avatar name={c.student_name} size={44} />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <p className={`text-[15px] truncate ${unread ? "font-bold" : "font-semibold"}`}
+                            style={{ color: "#0F172A" }}>
+                            {c.student_name || "Student"}
+                          </p>
+                          <span className="text-[11px] shrink-0"
+                            style={{ color: unread ? "#6366F1" : "#94A3B8", fontWeight: unread ? 700 : 400 }}>
+                            {when(c.last_at)}
+                          </span>
+                        </div>
+                        <p className="text-[13px] truncate" style={{ color: "#475569" }}>{c.subject}</p>
+                        <div className="flex items-center justify-between gap-2 mt-0.5">
+                          <p className={`text-[13px] truncate ${unread ? "font-semibold" : ""}`}
+                            style={{ color: unread ? "#334155" : "#94A3B8" }}>
+                            {c.last_sender === "TEACHER" ? "You: " : ""}{c.last_message}
+                          </p>
+                          {unread && (
+                            <span className="min-w-[20px] h-5 px-1.5 text-[11px] font-bold rounded-full flex items-center justify-center shrink-0"
+                              style={{ background: "#6366F1", color: "#FFFFFF" }}>
+                              {c.unread}
+                            </span>
+                          )}
+                        </div>
                       </div>
-                      <p className="text-xs truncate" style={{ color: "#64748B" }}>{c.subject}</p>
-                      <p className="text-xs truncate mt-0.5" style={{ color: "#94A3B8" }}>
-                        {c.last_sender === "TEACHER" ? "You: " : ""}{c.last_message}
-                      </p>
                     </div>
-                    {c.unread > 0 && (
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0"
-                        style={{ background: "#EF4444", color: "#FFFFFF" }}>
-                        {c.unread}
-                      </span>
-                    )}
-                  </div>
-                </button>
-              );
-            })}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          {/* Thread */}
-          <div className="bg-white rounded-2xl flex flex-col"
-            style={{ border: "1px solid rgba(99,102,241,0.08)", height: "70vh" }}>
+          {/* Thread — the whole screen on a phone once opened. */}
+          <div className={`${threadOpen ? "flex" : "hidden md:flex"} flex-col h-full bg-white rounded-2xl overflow-hidden`}
+            style={{ border: "1px solid rgba(99,102,241,0.08)" }}>
             {openId == null ? (
-              <div className="flex-1 flex items-center justify-center">
-                <p className="text-sm" style={{ color: "#94A3B8" }}>Select a conversation to read it.</p>
-              </div>
-            ) : !ready ? (
-              <div className="flex-1 flex items-center justify-center">
-                <p className="text-sm" style={{ color: "#94A3B8" }}>Loading conversation…</p>
-              </div>
-            ) : threadError ? (
-              <div className="flex-1 flex items-center justify-center">
-                <p className="text-sm" style={{ color: "#EF4444" }}>{threadError}</p>
+              <div className="flex-1 flex flex-col items-center justify-center px-6 text-center">
+                <div className="w-14 h-14 rounded-2xl ai-gradient opacity-30 mb-3" />
+                <p className="text-sm font-semibold" style={{ color: "#475569" }}>No conversation open</p>
+                <p className="text-xs mt-1" style={{ color: "#94A3B8" }}>Pick one from the list to read and reply.</p>
               </div>
             ) : (
               <>
-                <div className="px-5 py-4" style={{ borderBottom: "1px solid rgba(99,102,241,0.1)" }}>
-                  <p className="text-sm font-bold" style={{ color: "#0F172A" }}>{threadData.subject}</p>
-                  <p className="text-xs mt-0.5" style={{ color: "#94A3B8" }}>
-                    {threadData.student_name}
-                    {threadData.student_class ? ` · ${threadData.student_class}` : ""}
-                    {threadData.category ? ` · ${threadData.category}` : ""}
-                  </p>
-                </div>
-
-                <div className="flex-1 overflow-y-auto px-5 py-4 flex flex-col gap-3">
-                  {(threadData.messages || []).map((m) => {
-                    const mine = m.sender_type === "TEACHER";
-                    return (
-                      <div key={m.message_id}
-                        className="max-w-[78%] rounded-2xl px-3.5 py-2.5"
-                        style={{
-                          alignSelf: mine ? "flex-end" : "flex-start",
-                          background: mine ? "#EEF2FF" : "#F8FAFC",
-                          border: `1px solid ${mine ? "#C7D2FE" : "#E2E8F0"}`,
-                        }}>
-                        <p className="text-[10px] font-bold uppercase tracking-widest mb-1"
-                          style={{ color: mine ? "#6366F1" : "#94A3B8" }}>
-                          {mine ? "You" : m.sender_name || "Parent"}
-                        </p>
-                        <p className="text-sm whitespace-pre-wrap" style={{ color: "#0F172A" }}>{m.message}</p>
-                        <p className="text-[10px] mt-1" style={{ color: "#94A3B8" }}>{when(m.created_at)}</p>
-                      </div>
-                    );
-                  })}
-                  <div ref={endRef} />
-                </div>
-
-                <form onSubmit={send} className="px-4 py-3 flex items-end gap-2"
-                  style={{ borderTop: "1px solid rgba(99,102,241,0.1)" }}>
-                  <textarea
-                    value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
-                    onKeyDown={(e) => {
-                      // Enter sends, Shift+Enter makes a new line — what a
-                      // teacher typing a quick reply expects.
-                      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(e); }
-                    }}
-                    rows={1}
-                    placeholder={`Reply to ${open?.student_name ? open.student_name + "'s parent" : "the parent"}…`}
-                    aria-label="Your reply"
-                    className="flex-1 resize-none rounded-xl px-3 py-2 text-sm outline-none"
-                    style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", color: "#0F172A", maxHeight: 120 }}
-                  />
-                  <button type="submit" disabled={sending || !draft.trim()}
-                    className="text-sm font-semibold px-4 py-2 rounded-xl transition-all"
-                    style={{
-                      background: !draft.trim() ? "#E2E8F0" : "#6366F1",
-                      color: !draft.trim() ? "#94A3B8" : "#FFFFFF",
-                      cursor: sending || !draft.trim() ? "not-allowed" : "pointer",
-                    }}>
-                    {sending ? "Sending…" : "Send"}
+                {/* Thread header with a back arrow on a phone. */}
+                <div className="px-3 md:px-5 py-3 flex items-center gap-3 shrink-0"
+                  style={{ borderBottom: "1px solid rgba(99,102,241,0.1)" }}>
+                  <button type="button" onClick={() => setOpenId(null)} aria-label="Back to conversations"
+                    className="md:hidden w-9 h-9 -ml-1 rounded-full flex items-center justify-center cursor-pointer hover:bg-slate-100 shrink-0">
+                    <svg className="w-5 h-5" fill="none" stroke="#334155" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M15 19l-7-7 7-7" />
+                    </svg>
                   </button>
-                </form>
-                {sendError && (
-                  <p className="px-4 pb-3 text-xs" style={{ color: "#EF4444" }}>{sendError}</p>
+                  <Avatar name={threadData?.student_name || open?.student_name} size={38} />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-bold truncate" style={{ color: "#0F172A" }}>
+                      {threadData?.subject || open?.subject || "Conversation"}
+                    </p>
+                    <p className="text-xs truncate" style={{ color: "#94A3B8" }}>
+                      {threadData?.student_name || open?.student_name}
+                      {threadData?.student_class ? ` · ${threadData.student_class}` : ""}
+                      {threadData?.category ? ` · ${threadData.category}` : ""}
+                    </p>
+                  </div>
+                </div>
+
+                {!ready ? (
+                  <div className="flex-1 flex items-center justify-center">
+                    <p className="text-sm" style={{ color: "#94A3B8" }}>Loading conversation…</p>
+                  </div>
+                ) : threadError ? (
+                  <div className="flex-1 flex items-center justify-center px-6 text-center">
+                    <p className="text-sm" style={{ color: "#EF4444" }}>{threadError}</p>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex-1 overflow-y-auto px-3 md:px-5 py-4 flex flex-col gap-2"
+                      style={{ background: "#F8FAFC" }}>
+                      {timeline.map((item) => {
+                        if (item.divider) {
+                          return (
+                            <div key={item.key} className="self-center my-1">
+                              <span className="text-[11px] font-semibold px-3 py-1 rounded-full"
+                                style={{ background: "#E2E8F0", color: "#64748B" }}>
+                                {item.label}
+                              </span>
+                            </div>
+                          );
+                        }
+                        const m = item.m;
+                        const mine = m.sender_type === "TEACHER";
+                        return (
+                          <div key={item.key}
+                            className="max-w-[85%] md:max-w-[70%] px-3.5 py-2 shadow-sm"
+                            style={{
+                              alignSelf: mine ? "flex-end" : "flex-start",
+                              background: mine ? "linear-gradient(135deg,#6366F1,#8B5CF6)" : "#FFFFFF",
+                              border: mine ? "none" : "1px solid #E2E8F0",
+                              borderRadius: mine ? "18px 18px 4px 18px" : "18px 18px 18px 4px",
+                            }}>
+                            {!mine && (
+                              <p className="text-[11px] font-bold mb-0.5" style={{ color: "#6366F1" }}>
+                                {m.sender_name || "Parent"}
+                              </p>
+                            )}
+                            <p className="text-sm whitespace-pre-wrap break-words"
+                              style={{ color: mine ? "#FFFFFF" : "#0F172A" }}>
+                              {m.message}
+                            </p>
+                            <p className="text-[10px] mt-0.5 text-right"
+                              style={{ color: mine ? "rgba(255,255,255,0.75)" : "#94A3B8" }}>
+                              {timeOnly(m.created_at)}
+                            </p>
+                          </div>
+                        );
+                      })}
+                      <div ref={endRef} />
+                    </div>
+
+                    <form onSubmit={send} className="px-3 py-2.5 flex items-end gap-2 shrink-0 bg-white"
+                      style={{ borderTop: "1px solid rgba(99,102,241,0.1)" }}>
+                      <textarea
+                        ref={inputRef}
+                        value={draft}
+                        onChange={(e) => setDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          // Enter sends, Shift+Enter makes a new line — what a
+                          // teacher typing a quick reply expects.
+                          if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(e); }
+                        }}
+                        rows={1}
+                        placeholder={`Reply to ${open?.student_name ? open.student_name + "'s parent" : "the parent"}…`}
+                        aria-label="Your reply"
+                        className="flex-1 min-w-0 resize-none rounded-3xl px-4 py-2.5 text-[15px] md:text-sm outline-none"
+                        style={{ background: "#F1F5F9", border: "1px solid #E2E8F0", color: "#0F172A", maxHeight: 120 }}
+                      />
+                      <button type="submit" disabled={sending || !draft.trim()} aria-label="Send"
+                        className="w-11 h-11 rounded-full flex items-center justify-center shrink-0 transition-all"
+                        style={{
+                          background: !draft.trim() ? "#E2E8F0" : "linear-gradient(135deg,#6366F1,#8B5CF6)",
+                          cursor: sending || !draft.trim() ? "not-allowed" : "pointer",
+                        }}>
+                        {sending ? (
+                          <span className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin" />
+                        ) : (
+                          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24"
+                            stroke={!draft.trim() ? "#94A3B8" : "#FFFFFF"}>
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2}
+                              d="M5 12h14M13 6l6 6-6 6" />
+                          </svg>
+                        )}
+                      </button>
+                    </form>
+                    {sendError && (
+                      <p className="px-4 pb-2 text-xs bg-white" style={{ color: "#EF4444" }}>{sendError}</p>
+                    )}
+                  </>
                 )}
               </>
             )}

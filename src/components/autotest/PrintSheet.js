@@ -14,6 +14,7 @@
 
 import { useEffect } from "react";
 import { groupIntoSections, questionTypeLabel } from "@/lib/testBlueprints";
+import { mcqAnswer } from "@/lib/mcqAnswer";
 
 /** Ruled answer space, sized to what the question is worth. */
 function Lines({ count }) {
@@ -82,9 +83,11 @@ function AnswerKeyBody({ sections }) {
       <h2>Section {s.letter} — {s.label}</h2>
       {s.questions.map((q) => {
         let answer = "—";
-        if (q.type === "mcq" && Number.isInteger(q.answer_index)) {
-          const opt = q.options?.[q.answer_index];
-          answer = `${String.fromCharCode(65 + q.answer_index)}) ${typeof opt === "string" ? opt : opt?.text ?? ""}`;
+        const mcqIndex = q.type === "mcq" ? mcqAnswer(q).index : null;
+        if (q.type === "mcq" && Number.isInteger(mcqIndex)) {
+          // Competitive papers have no answer_index; mcqAnswer finds it.
+          const opt = q.options?.[mcqIndex];
+          answer = `${String.fromCharCode(65 + mcqIndex)}) ${typeof opt === "string" ? opt : opt?.text ?? ""}`;
         } else if (q.type === "match" && Array.isArray(q.pairs)) {
           answer = q.pairs
             .map(([a, b]) => `${a + 1}–${String.fromCharCode(97 + b)}`)

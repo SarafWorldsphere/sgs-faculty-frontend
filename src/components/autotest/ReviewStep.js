@@ -15,6 +15,7 @@
 
 import { useMemo, useState } from "react";
 import { groupIntoSections, questionTypeLabel } from "@/lib/testBlueprints";
+import { mcqAnswer } from "@/lib/mcqAnswer";
 
 const card = {
   background: "#fff", borderRadius: 16,
@@ -136,7 +137,8 @@ function Blank({ q, onWrite }) {
 
 function QuestionRow({ q, onDrop, onWrite, onText }) {
   const options = q.options ?? [];
-  const correct = q.answer_index;
+  const mcq = q.type === "mcq" ? mcqAnswer(q) : { index: q.answer_index, explanation: "" };
+  const correct = mcq.index;
   const text = q.question ?? q.sentence ?? q.statement ?? "";
   const missing = q.pending === true;
 
@@ -190,6 +192,19 @@ function QuestionRow({ q, onDrop, onWrite, onText }) {
                 })}
               </div>
             )}
+            {q.type === "mcq" && correct == null && q.answer ? (
+              // Answer that matches no option: show it rather than nothing.
+              <div style={{ marginTop: 6 }}>
+                <span style={{ display: "inline-block", background: "#ECFDF5", border: "1px solid #A7F3D0",
+                               borderRadius: 8, padding: "4px 10px", fontSize: 11.5, color: "#065F46" }}>
+                  Answer <b style={{ color: "#047857" }}>{String(q.answer)}</b>
+                </span>
+              </div>
+            ) : q.type === "mcq" && mcq.explanation ? (
+              <p style={{ margin: "6px 0 0", fontSize: 11.5, color: "#64748B", lineHeight: 1.5 }}>
+                {mcq.explanation}
+              </p>
+            ) : null}
             <AnswerView q={q} />
           </>
         )}
