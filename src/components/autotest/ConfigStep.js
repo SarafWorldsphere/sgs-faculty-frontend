@@ -46,6 +46,8 @@ function useSupportedTypes() {
   return supported;
 }
 
+const SHOW_DIFFICULTY_MIX = false;
+
 const card = {
   background: "#fff",
   borderRadius: 16,
@@ -79,7 +81,7 @@ const EMPTY_SYLLABUS = {
   chapterIds: [], chapterNames: [],
 };
 
-export default function ConfigStep({ onGenerate, onSaveBlueprint, initial, syllabus: board = "State" }) {
+export default function ConfigStep({ onGenerate, initial, syllabus: board = "State" }) {
   const supported = useSupportedTypes();
 
   const [testType, setTestType] = useState(initial?.testType ?? "pt");
@@ -301,6 +303,10 @@ export default function ConfigStep({ onGenerate, onSaveBlueprint, initial, sylla
           <SyllabusPicker onChange={setSyllabus} chaptersOptional={isCompetitive} />
         </section>
 
+        {/* Difficulty mix is hidden for now. The default mix (or the
+            competitive one) is still sent with every paper. Flip to true to
+            bring the step back. */}
+        {SHOW_DIFFICULTY_MIX && (
         <section style={card}>
           <Eyebrow>Step 3</Eyebrow>
           <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0, color: "#0F172A", fontFamily: "var(--font-space-grotesk)" }}>
@@ -332,13 +338,14 @@ export default function ConfigStep({ onGenerate, onSaveBlueprint, initial, sylla
             })}
           </div>
         </section>
+        )}
       </div>
 
       {/* ── right column ────────────────────────────────────────────── */}
       <div style={{ flex: "1 1 520px", minWidth: 0, display: "flex", flexDirection: "column", gap: 18 }}>
 
         <section style={card}>
-          <Eyebrow>Step 4</Eyebrow>
+          <Eyebrow>{SHOW_DIFFICULTY_MIX ? "Step 4" : "Step 3"}</Eyebrow>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "baseline", justifyContent: "space-between" }}>
             <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0, color: "#0F172A", fontFamily: "var(--font-space-grotesk)" }}>
               {isCompetitive ? "Paper" : "Paper blueprint"}
@@ -501,23 +508,12 @@ export default function ConfigStep({ onGenerate, onSaveBlueprint, initial, sylla
             }}>
             Generate paper
           </button>
-          <button type="button" onClick={() => onSaveBlueprint?.(buildConfig())} disabled={!balanced}
-            style={{
-              minHeight: 48, padding: "14px 20px", borderRadius: 12, fontSize: 13, fontWeight: 700,
-              border: "1.5px solid #E2E8F0", background: "#fff", color: "#475569",
-              cursor: balanced ? "pointer" : "not-allowed", opacity: balanced ? 1 : 0.5,
-            }}>
-            Save as blueprint
-          </button>
           {!syllabusReady && (
             <span style={{ fontSize: 12, color: "#94A3B8" }}>
               Pick a class, subject and at least one chapter first.
             </span>
           )}
         </div>
-        <p style={{ margin: 0, fontSize: 11.5, color: "#94A3B8" }}>
-          Saved blueprints appear below this screen next time, so a repeat paper takes two clicks.
-        </p>
       </div>
     </div>
   );
