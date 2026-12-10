@@ -2,10 +2,8 @@
 
 import { useState, useEffect, useRef } from "react";
 import Select from "@/components/ui/Select";
-import Pagination from "@/components/ui/Pagination";
 
 const API = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
-const PER_PAGE = 12;
 function getToken() {
   return typeof window !== "undefined" ? localStorage.getItem("swais_faculty_token") : null;
 }
@@ -42,8 +40,6 @@ export default function AutoCorrectPage() {
   const [saving,        setSaving]        = useState(false);
   const [saveError,     setSaveError]     = useState("");
   const [savedFor,      setSavedFor]      = useState([]);   // student ids kept this sitting
-  const [questionPage,  setQuestionPage]  = useState(1);
-  const [resultPage,    setResultPage]    = useState(1);
 
   /* Marking happens one paper at a time, but a class belongs on one test row.
      The first save creates the assessment and hands back its id; every paper
@@ -72,7 +68,6 @@ export default function AutoCorrectPage() {
       } else {
         setQuestions(data.questions);
       }
-      setQuestionPage(1);
     } catch (err) {
       setQuestions([]);
       setUploadError(err.message || "Couldn't read the PDF. Please try again.");
@@ -97,19 +92,7 @@ export default function AutoCorrectPage() {
   }, []);
 
   const totalMarks = questions.reduce((s, q) => s + q.maxMarks, 0);
-  const questionTotalPages = Math.max(1, Math.ceil(questions.length / PER_PAGE));
-  const safeQuestionPage = Math.min(questionPage, questionTotalPages);
-  const visibleQuestions = questions.slice(
-    (safeQuestionPage - 1) * PER_PAGE,
-    safeQuestionPage * PER_PAGE
-  );
   const resultItems = results?.items || [];
-  const resultTotalPages = Math.max(1, Math.ceil(resultItems.length / PER_PAGE));
-  const safeResultPage = Math.min(resultPage, resultTotalPages);
-  const visibleResults = resultItems.slice(
-    (safeResultPage - 1) * PER_PAGE,
-    safeResultPage * PER_PAGE
-  );
 
   /**
    * Keep the result.
@@ -198,7 +181,6 @@ export default function AutoCorrectPage() {
       );
       const total = corrected.reduce((s, r) => s + r.marks_awarded, 0);
       setResults({ items: corrected, total, max: totalMarks, percentage: totalMarks ? Math.round((total / totalMarks) * 100) : 0 });
-      setResultPage(1);
       setStep(3);
     } finally {
       setIsProcessing(false);
@@ -210,8 +192,6 @@ export default function AutoCorrectPage() {
     setSaveError("");
     setAnswers({});
     setResults(null);
-    setQuestionPage(1);
-    setResultPage(1);
   };
 
   return (
@@ -343,10 +323,10 @@ export default function AutoCorrectPage() {
                 <span className="font-normal" style={{ color: "#94A3B8" }}> — review & remove any that look wrong</span>
               </p>
               <ul className="space-y-1.5 max-h-44 overflow-y-auto">
-                {visibleQuestions.map((q, i) => (
+                {questions.map((q, i) => (
                   <li key={q.id} className="flex items-start justify-between gap-2 text-xs" style={{ color: "#475569" }}>
                     <span className="min-w-0">
-                      <span className="font-semibold">{(safeQuestionPage - 1) * PER_PAGE + i + 1}.</span> {q.question}{" "}
+                      <span className="font-semibold">{i + 1}.</span> {q.question}{" "}
                       <span style={{ color: "#94A3B8" }}>({q.maxMarks})</span>
                     </span>
                     <button onClick={() => setQuestions(qs => qs.filter(x => x.id !== q.id))}
@@ -354,18 +334,10 @@ export default function AutoCorrectPage() {
                   </li>
                 ))}
               </ul>
-              <Pagination
-                page={safeQuestionPage}
-                totalPages={questionTotalPages}
-                total={questions.length}
-                perPage={PER_PAGE}
-                onChange={setQuestionPage}
-                noun="questions"
-              />
             </div>
           )}
 
-          <button onClick={() => { setQuestionPage(1); setStep(2); }} disabled={questions.length === 0}
+          <button onClick={() => setStep(2)} disabled={questions.length === 0}
             className="w-full py-3 rounded-xl text-sm font-semibold text-white cursor-pointer transition-all disabled:opacity-50 disabled:cursor-not-allowed"
             style={{ background: "linear-gradient(135deg,#6366F1,#8B5CF6)" }}>
             Start Entering Answers →
@@ -376,14 +348,14 @@ export default function AutoCorrectPage() {
       {/* Step 2: Enter Answers */}
       {step === 2 && (
         <div className="space-y-4">
-          {visibleQuestions.map((q, idx) => (
+          {questions.map((q, idx) => (
             <div key={q.id} className="bg-white rounded-2xl p-5"
               style={{ border: "1px solid rgba(99,102,241,0.1)" }}>
               <div className="flex items-start justify-between gap-3 mb-3">
                 <div className="flex items-start gap-2.5">
                   <span className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0 mt-0.5"
                     style={{ background: "linear-gradient(135deg,#6366F1,#8B5CF6)" }}>
-                    {(safeQuestionPage - 1) * PER_PAGE + idx + 1}
+                    {idx + 1}
                   </span>
                   <p className="text-sm font-semibold" style={{ color: "#0F172A" }}>{q.question}</p>
                 </div>
@@ -424,15 +396,6 @@ export default function AutoCorrectPage() {
               )}
             </div>
           ))}
-          <Pagination
-            page={safeQuestionPage}
-            totalPages={questionTotalPages}
-            total={questions.length}
-            perPage={PER_PAGE}
-            onChange={setQuestionPage}
-            noun="questions"
-          />
-
           <div className="flex gap-3">
             <button onClick={() => setStep(1)}
               className="px-5 py-2.5 rounded-xl text-sm font-semibold cursor-pointer transition-all"
@@ -514,7 +477,7 @@ export default function AutoCorrectPage() {
           </div>
 
           {/* Per-question breakdown */}
-          {visibleResults.map((r, idx) => (
+          {resultItems.map((r, idx) => (
             <div key={r.question_id} className="bg-white rounded-2xl p-5"
               style={{ border: `1px solid ${r.is_correct ? "rgba(16,185,129,0.2)" : "rgba(99,102,241,0.1)"}` }}>
               <div className="flex items-start justify-between gap-3 mb-2">
@@ -524,7 +487,7 @@ export default function AutoCorrectPage() {
                     {r.is_correct ? "✓" : "~"}
                   </span>
                   <p className="text-sm font-semibold" style={{ color: "#0F172A" }}>
-                    Q{(safeResultPage - 1) * PER_PAGE + idx + 1}. {r.question}
+                    Q{idx + 1}. {r.question}
                   </p>
                 </div>
                 <span className="text-xs font-bold shrink-0 px-2 py-0.5 rounded-full"
@@ -542,15 +505,6 @@ export default function AutoCorrectPage() {
               </div>
             </div>
           ))}
-          <Pagination
-            page={safeResultPage}
-            totalPages={resultTotalPages}
-            total={resultItems.length}
-            perPage={PER_PAGE}
-            onChange={setResultPage}
-            noun="questions"
-          />
-
           <button onClick={handleReset}
             className="w-full py-3 rounded-xl text-sm font-semibold cursor-pointer transition-all"
             style={{ background: "#EEF2FF", color: "#6366F1", border: "1px solid #C7D2FE" }}>

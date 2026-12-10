@@ -12,9 +12,6 @@ import { useParams, useRouter } from "next/navigation";
 import { fetchChapterDetail, fetchChapterFiles } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import NoteForm from "@/components/notes/NoteForm";
-import Pagination from "@/components/ui/Pagination";
-
-const PER_PAGE = 12;
 
 export default function ChapterReaderPage() {
   const { id } = useParams();
@@ -24,7 +21,6 @@ export default function ChapterReaderPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
   const [notesOpen, setNotesOpen] = useState(false);
-  const [materialPage, setMaterialPage] = useState(1);
 
   useEffect(() => {
     if (authLoading) return;
@@ -67,12 +63,6 @@ export default function ChapterReaderPage() {
 
   const title = chapter?.content_title || chapter?.chapter_name || "Chapter";
   const chapterLabel = chapter?.content_title || chapter?.chapter_name || "";
-  const materialTotalPages = Math.max(1, Math.ceil((material?.length || 0) / PER_PAGE));
-  const safeMaterialPage = Math.min(materialPage, materialTotalPages);
-  const visibleMaterial = (material || []).slice(
-    (safeMaterialPage - 1) * PER_PAGE,
-    safeMaterialPage * PER_PAGE
-  );
 
   return (
     <div className="max-w-4xl mx-auto space-y-5 animate-fade-in">
@@ -137,7 +127,7 @@ export default function ChapterReaderPage() {
                   Study Material
                 </p>
                 <ul className="flex flex-col gap-2">
-                  {visibleMaterial.map((f) => (
+                  {material.map((f) => (
                     <li key={f.file_id}>
                       <a href={f.view_url} target="_blank" rel="noopener noreferrer"
                         className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium transition-all"
@@ -151,14 +141,6 @@ export default function ChapterReaderPage() {
                     </li>
                   ))}
                 </ul>
-                <Pagination
-                  page={safeMaterialPage}
-                  totalPages={materialTotalPages}
-                  total={material.length}
-                  perPage={PER_PAGE}
-                  onChange={setMaterialPage}
-                  noun="files"
-                />
                 <p className="text-xs mt-3" style={{ color: "#94A3B8" }}>
                   This chapter has no typed text yet — opening the study material instead.
                 </p>

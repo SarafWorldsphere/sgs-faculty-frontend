@@ -292,15 +292,6 @@ function ResultDrawer({ assessment, onClose, onSaved }) {
             </button>
           </div>
 
-          <Pagination
-            page={safeMonthlyPage}
-            totalPages={monthlyTotalPages}
-            total={filteredMonthlyStudents.length}
-            perPage={PER_PAGE}
-            onChange={setMonthlyPage}
-            noun="students"
-          />
-
           {/* Meta pills — read from `detail` once it has loaded, so a
               correction updates the submitted count and average in place
               instead of showing the figures the list was opened with. */}

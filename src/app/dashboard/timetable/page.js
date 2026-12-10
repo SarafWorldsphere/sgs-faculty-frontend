@@ -1,10 +1,8 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
-import Pagination from "@/components/ui/Pagination";
 
 const API = process.env.NEXT_PUBLIC_API_BASE_URL;
-const PER_PAGE = 12;
 
 const DAYS = [
   { no: 1, label: "Mon", full: "Monday" },
@@ -43,7 +41,6 @@ function hhmm(t) {
 
 export default function TimetablePage() {
   const [scheduleType, setSchedule] = useState("full");
-  const [clashPage, setClashPage] = useState(1);
 
   /* One piece of state carrying which schedule type it describes, so loading
      can be derived rather than set synchronously inside the effect. Switching
@@ -56,9 +53,6 @@ export default function TimetablePage() {
   const data    = result?.data  ?? null;
   const error   = result?.error ?? null;
   const clashes = data?.clashes || [];
-  const clashTotalPages = Math.max(1, Math.ceil(clashes.length / PER_PAGE));
-  const safeClashPage = Math.min(clashPage, clashTotalPages);
-  const visibleClashes = clashes.slice((safeClashPage - 1) * PER_PAGE, safeClashPage * PER_PAGE);
 
   useEffect(() => {
     let cancelled = false;
@@ -142,7 +136,7 @@ export default function TimetablePage() {
           {[{ v: "full", l: "Full day" }, { v: "half", l: "Half day" }].map((o) => {
             const on = scheduleType === o.v;
             return (
-              <button key={o.v} onClick={() => { setSchedule(o.v); setClashPage(1); }}
+              <button key={o.v} onClick={() => setSchedule(o.v)}
                 className="text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer transition-all"
                 style={{
                   background: on ? "#EEF2FF" : "#FFFFFF",
@@ -163,17 +157,9 @@ export default function TimetablePage() {
           <p className="text-xs font-bold uppercase tracking-widest mb-1.5" style={{ color: "#DC2626" }}>
             Timetable clash
           </p>
-          {visibleClashes.map((c) => (
+          {clashes.map((c) => (
             <p key={c} className="text-sm" style={{ color: "#991B1B" }}>{c}</p>
           ))}
-          <Pagination
-            page={safeClashPage}
-            totalPages={clashTotalPages}
-            total={clashes.length}
-            perPage={PER_PAGE}
-            onChange={setClashPage}
-            noun="clashes"
-          />
           <p className="text-xs mt-1.5" style={{ color: "#B91C1C" }}>
             You are scheduled for two classes at once. Please report this to the school office.
           </p>

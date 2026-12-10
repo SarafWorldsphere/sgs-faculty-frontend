@@ -21,10 +21,6 @@ import {
   fetchConversation,
   replyToConversation,
 } from "@/lib/api";
-import Pagination from "@/components/ui/Pagination";
-
-const CONVERSATIONS_PER_PAGE = 10;
-const MESSAGES_PER_PAGE = 20;
 
 function when(value) {
   if (!value) return "";
@@ -91,8 +87,6 @@ export default function MessagesPage() {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState(null);
-  const [conversationPage, setConversationPage] = useState(1);
-  const [messagePage, setMessagePage] = useState(1);
 
   const endRef = useRef(null);
   const inputRef = useRef(null);
@@ -114,7 +108,6 @@ export default function MessagesPage() {
       .then((d) => {
         if (!cancelled) {
           setThread({ forId: openId, data: d });
-          setMessagePage(Math.max(1, Math.ceil((d.messages?.length || 0) / MESSAGES_PER_PAGE)));
         }
       })
       .catch((e) => {
@@ -152,12 +145,6 @@ export default function MessagesPage() {
   const error = inbox?.error ?? null;
 
   const unreadTotal = inbox?.unread_total ?? 0;
-  const conversationTotalPages = Math.max(1, Math.ceil(conversations.length / CONVERSATIONS_PER_PAGE));
-  const safeConversationPage = Math.min(conversationPage, conversationTotalPages);
-  const visibleConversations = conversations.slice(
-    (safeConversationPage - 1) * CONVERSATIONS_PER_PAGE,
-    safeConversationPage * CONVERSATIONS_PER_PAGE
-  );
 
   const open = useMemo(
     () => conversations.find((c) => c.conv_id === openId) ?? null,
@@ -165,18 +152,12 @@ export default function MessagesPage() {
   );
 
   const messages = threadData?.messages || [];
-  const messageTotalPages = Math.max(1, Math.ceil(messages.length / MESSAGES_PER_PAGE));
-  const safeMessagePage = Math.min(messagePage, messageTotalPages);
-  const visibleMessages = messages.slice(
-    (safeMessagePage - 1) * MESSAGES_PER_PAGE,
-    safeMessagePage * MESSAGES_PER_PAGE
-  );
 
   // Messages with a day divider wherever the date changes.
   const timeline = useMemo(() => {
     const out = [];
     let lastDay = null;
-    for (const m of visibleMessages) {
+    for (const m of messages) {
       const day = m.created_at ? new Date(m.created_at).toDateString() : null;
       if (day && day !== lastDay) {
         out.push({ divider: true, key: `d-${day}`, label: dayLabel(m.created_at) });
@@ -185,7 +166,7 @@ export default function MessagesPage() {
       out.push({ key: m.message_id, m });
     }
     return out;
-  }, [visibleMessages]);
+  }, [messages]);
 
   async function send(e) {
     e.preventDefault();
@@ -201,7 +182,6 @@ export default function MessagesPage() {
       setThread((t) =>
         t && t.data ? { ...t, data: { ...t.data, messages: [...(t.data.messages || []), msg] } } : t
       );
-      setMessagePage(Math.max(1, Math.ceil(((threadData?.messages?.length || 0) + 1) / MESSAGES_PER_PAGE)));
       loadInbox();
     } catch (err) {
       setSendError(err?.message || "Could not send your reply.");
@@ -274,11 +254,11 @@ export default function MessagesPage() {
               <span className="text-[11px] font-semibold" style={{ color: "#94A3B8" }}>{conversations.length}</span>
             </div>
             <div className="flex-1 overflow-y-auto">
-              {visibleConversations.map((c) => {
+              {conversations.map((c) => {
                 const active = c.conv_id === openId;
                 const unread = c.unread > 0;
                 return (
-                  <button key={c.conv_id} onClick={() => { setOpenId(c.conv_id); setMessagePage(1); }}
+                  <button key={c.conv_id} onClick={() => setOpenId(c.conv_id)}
                     className="w-full text-left px-4 py-3.5 cursor-pointer transition-colors hover:bg-slate-50"
                     style={{
                       borderBottom: "1px solid #F1F5F9",
@@ -317,14 +297,6 @@ export default function MessagesPage() {
                 );
               })}
             </div>
-            <Pagination
-              page={safeConversationPage}
-              totalPages={conversationTotalPages}
-              total={conversations.length}
-              perPage={CONVERSATIONS_PER_PAGE}
-              onChange={setConversationPage}
-              noun="conversations"
-            />
           </div>
 
           {/* Thread — the whole screen on a phone once opened. */}
@@ -412,15 +384,6 @@ export default function MessagesPage() {
                       })}
                       <div ref={endRef} />
                     </div>
-                    <Pagination
-                      page={safeMessagePage}
-                      totalPages={messageTotalPages}
-                      total={messages.length}
-                      perPage={MESSAGES_PER_PAGE}
-                      onChange={setMessagePage}
-                      noun="messages"
-                    />
-
                     <form onSubmit={send} className="px-3 py-2.5 flex items-end gap-2 shrink-0 bg-white"
                       style={{ borderTop: "1px solid rgba(99,102,241,0.1)" }}>
                       <textarea
