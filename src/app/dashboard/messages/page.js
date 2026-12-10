@@ -105,7 +105,11 @@ export default function MessagesPage() {
     if (openId == null) return;
     let cancelled = false;
     fetchConversation(openId)
-      .then((d) => { if (!cancelled) setThread({ forId: openId, data: d }); })
+      .then((d) => {
+        if (!cancelled) {
+          setThread({ forId: openId, data: d });
+        }
+      })
       .catch((e) => {
         if (!cancelled) {
           setThread({ forId: openId, error: e?.message || "Could not open this conversation." });
@@ -147,11 +151,13 @@ export default function MessagesPage() {
     [conversations, openId]
   );
 
+  const messages = threadData?.messages || [];
+
   // Messages with a day divider wherever the date changes.
   const timeline = useMemo(() => {
     const out = [];
     let lastDay = null;
-    for (const m of threadData?.messages || []) {
+    for (const m of messages) {
       const day = m.created_at ? new Date(m.created_at).toDateString() : null;
       if (day && day !== lastDay) {
         out.push({ divider: true, key: `d-${day}`, label: dayLabel(m.created_at) });
@@ -160,7 +166,7 @@ export default function MessagesPage() {
       out.push({ key: m.message_id, m });
     }
     return out;
-  }, [threadData]);
+  }, [messages]);
 
   async function send(e) {
     e.preventDefault();
@@ -378,7 +384,6 @@ export default function MessagesPage() {
                       })}
                       <div ref={endRef} />
                     </div>
-
                     <form onSubmit={send} className="px-3 py-2.5 flex items-end gap-2 shrink-0 bg-white"
                       style={{ borderTop: "1px solid rgba(99,102,241,0.1)" }}>
                       <textarea

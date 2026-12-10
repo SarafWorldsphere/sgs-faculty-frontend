@@ -540,7 +540,7 @@ export default function DashboardPage() {
         const isDue = listModal === "due";
         const rows  = isDue ? dueSorted : completionSorted;
         const q     = listSearch.trim().toLowerCase();
-        const shown = q
+        const filteredRows = q
           ? rows.filter(a =>
               (a.title || "").toLowerCase().includes(q) ||
               (a.subject || "").toLowerCase().includes(q))
@@ -575,7 +575,7 @@ export default function DashboardPage() {
               </p>
             ) : (
               <div className="space-y-2.5">
-                {shown.map(a => (isDue ? dueRow(a) : completionRow(a)))}
+                {filteredRows.map(a => (isDue ? dueRow(a) : completionRow(a)))}
               </div>
             )}
           </Modal>

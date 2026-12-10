@@ -19,6 +19,7 @@ import {
   deleteChapterFile,
 } from "@/lib/api";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import Select from "@/components/ui/Select";
 
 const selectStyle = {
   background: "white",
@@ -45,18 +46,17 @@ function PickerField({ label, options, value, onChange, disabled, placeholder, g
   }
 
   return (
-    <select
+    <Select
       value={value}
-      onChange={e => onChange(e.target.value)}
+      onChange={onChange}
       disabled={disabled}
-      className="w-full px-3 py-2.5 rounded-xl text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+      className="w-full"
       style={selectStyle}
-    >
-      <option value="">{placeholder}</option>
-      {options.map(o => (
-        <option key={getId(o)} value={getId(o)}>{getLabel(o)}</option>
-      ))}
-    </select>
+      placeholder={placeholder}
+      options={options}
+      getId={getId}
+      getLabel={getLabel}
+    />
   );
 }
 

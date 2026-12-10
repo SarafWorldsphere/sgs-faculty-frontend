@@ -2,6 +2,9 @@
 
 import { useState, useEffect, useRef } from "react";
 import Pagination from "@/components/ui/Pagination";
+import SectionFilter from "@/components/ui/SectionFilter";
+import DateField from "@/components/ui/DateField";
+import Select from "@/components/ui/Select";
 import { todayISO } from "@/lib/dates";
 import { withClass } from "@/lib/activeClass";
 import { sendParentNotification } from "@/lib/api";
@@ -487,46 +490,41 @@ function AssignModal({ students: initialStudents, onClose, onSuccess }) {
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-semibold mb-1.5" style={{ color: "#475569" }}>Subject</label>
-                    <select
+                    <Select
                       value={subject}
-                      onChange={e => handleSubjectChange(e.target.value)}
-                      className="w-full px-3 py-2.5 text-sm rounded-xl focus:outline-none transition-all"
+                      onChange={handleSubjectChange}
+                      className="w-full"
                       style={{ border: "1.5px solid #E2E8F0", color: "#0F172A", background: "white" }}
-                      onFocus={e => e.target.style.border = "1.5px solid #6366F1"}
-                      onBlur={e  => e.target.style.border = "1.5px solid #E2E8F0"}>
-                      <option value="">-- Select subject --</option>
-                      {subjects.map(s => (
-                        <option key={s.subject_id} value={s.subject_id}>{s.subject_name}</option>
-                      ))}
-                    </select>
+                      options={[
+                        { value: "", label: "-- Select subject --" },
+                        ...subjects.map((s) => ({ value: s.subject_id, label: s.subject_name })),
+                      ]}
+                      aria-label="Subject"
+                    />
                   </div>
                   <div>
                     <label className="block text-xs font-semibold mb-1.5" style={{ color: "#475569" }}>Chapter</label>
-                    <select
+                    <Select
                       value={chapter}
-                      onChange={e => setChapter(e.target.value)}
+                      onChange={setChapter}
                       disabled={!subject}
-                      className="w-full px-3 py-2.5 text-sm rounded-xl focus:outline-none transition-all disabled:opacity-60"
+                      className="w-full"
                       style={{ border: "1.5px solid #E2E8F0", color: "#0F172A", background: "white" }}
-                      onFocus={e => e.target.style.border = "1.5px solid #6366F1"}
-                      onBlur={e  => e.target.style.border = "1.5px solid #E2E8F0"}>
-                      <option value="">{subject ? "-- Optional --" : "Select subject first"}</option>
-                      {chapters.map(c => (
-                        <option key={c.chapter_id} value={c.chapter_id}>{c.chapter_name}</option>
-                      ))}
-                    </select>
+                      placeholder={subject ? "-- Optional --" : "Select subject first"}
+                      options={chapters.map((c) => ({ value: c.chapter_id, label: c.chapter_name }))}
+                      aria-label="Chapter"
+                    />
                   </div>
                   <div className="col-span-2">
                     <label className="block text-xs font-semibold mb-1.5" style={{ color: "#475569" }}>Due Date *</label>
-                    <input
-                      type="date"
+                    <DateField
                       min={todayISO()}
                       value={dueDate}
-                      onChange={e => setDueDate(e.target.value)}
-                      className="w-full px-3 py-2.5 text-sm rounded-xl focus:outline-none transition-all"
+                      onChange={setDueDate}
+                      className="w-full"
                       style={{ border: "1.5px solid #E2E8F0", color: "#0F172A" }}
-                      onFocus={e => { e.target.style.border = "1.5px solid #6366F1"; e.target.style.boxShadow = "0 0 0 3px rgba(99,102,241,0.1)"; }}
-                      onBlur={e  => { e.target.style.border = "1.5px solid #E2E8F0"; e.target.style.boxShadow = "none"; }}
+                      clearable={false}
+                      aria-label="Due date"
                     />
                   </div>
                 </div>
@@ -810,10 +808,6 @@ export default function StudentsPage() {
 
   const clearSelection = () => setSelectedIds(new Set());
 
-  // Typing narrows the list under the current page, so page 4 of the old list
-  // is usually past the end of the new one.
-  useEffect(() => { setPage(1); }, [search]);
-
   useEffect(() => {
     const token = localStorage.getItem("swais_faculty_token");
     if (!token) {
@@ -894,24 +888,11 @@ export default function StudentsPage() {
             </p>
           </div>
 
-          {sections.length > 1 && (
-            <div className="flex items-center gap-1.5" role="group" aria-label="Filter by section">
-              {["", ...sections].map(sec => {
-                const active = section === sec;
-                const count  = sec ? students.filter(s => (s.section || "").trim() === sec).length : students.length;
-                return (
-                  <button key={sec || "all"} type="button" onClick={() => { setSection(sec); setPage(1); }}
-                    aria-pressed={active}
-                    className="px-3 py-2 text-xs font-semibold rounded-xl transition-all cursor-pointer"
-                    style={active
-                      ? { background: "#6366F1", color: "white", border: "1.5px solid #6366F1" }
-                      : { background: "white", color: "#475569", border: "1.5px solid #E2E8F0" }}>
-                    {sec ? `Section ${sec}` : "All"} <span style={{ opacity: 0.75 }}>({count})</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          <SectionFilter
+            students={students}
+            value={section}
+            onChange={(next) => { setSection(next); setPage(1); }}
+          />
 
           <div className="relative w-full sm:w-72">
             <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: "#94A3B8" }}
@@ -920,7 +901,7 @@ export default function StudentsPage() {
             </svg>
             <input
               value={search}
-              onChange={e => setSearch(e.target.value)}
+              onChange={e => { setSearch(e.target.value); setPage(1); }}
               placeholder="Search name, roll or parent…"
               className="w-full pl-9 pr-4 py-2.5 text-sm rounded-xl focus:outline-none transition-all"
               style={{ border: "1.5px solid #E2E8F0", background: "white", color: "#0F172A" }}

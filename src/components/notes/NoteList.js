@@ -16,6 +16,7 @@ import { useNotes } from "@/context/NotesContext";
 import { useToast } from "@/components/ui/Toast";
 import NoteCard from "@/components/notes/NoteCard";
 import SearchBar from "@/components/ui/SearchBar";
+import Select from "@/components/ui/Select";
 
 export default function NoteList({ onEditNote }) {
   const { notes, chapters, isLoading, removeNote } = useNotes();
@@ -84,23 +85,20 @@ export default function NoteList({ onEditNote }) {
             id="notes-search"
           />
         </div>
-        <select
+        <Select
           value={selectedChapter}
-          onChange={(e) => setSelectedChapter(e.target.value)}
+          onChange={setSelectedChapter}
           className="px-4 py-2.5 bg-white border border-border rounded-lg text-sm text-text focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all duration-200 cursor-pointer"
+          style={{ width: "100%", maxWidth: 320 }}
           id="notes-chapter-filter"
-        >
-          <option value="">All Chapters</option>
-          {chapters.map((chapter) => {
+          options={[
+            { value: "", label: "All Chapters" },
+            ...chapters.map((chapter) => {
             const label = typeof chapter === "string" ? chapter : (chapter.content_title ?? chapter.chapter_name ?? String(chapter.chapter_id));
-            const key   = typeof chapter === "string" ? chapter : chapter.chapter_id;
-            return (
-              <option key={key} value={label}>
-                {label}
-              </option>
-            );
-          })}
-        </select>
+            return { value: label, label };
+            }),
+          ]}
+        />
       </div>
 
       {/* Results count */}

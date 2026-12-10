@@ -52,6 +52,7 @@ export default function TimetablePage() {
   const loading = !result || result.forType !== scheduleType;
   const data    = result?.data  ?? null;
   const error   = result?.error ?? null;
+  const clashes = data?.clashes || [];
 
   useEffect(() => {
     let cancelled = false;
@@ -156,7 +157,7 @@ export default function TimetablePage() {
           <p className="text-xs font-bold uppercase tracking-widest mb-1.5" style={{ color: "#DC2626" }}>
             Timetable clash
           </p>
-          {data.clashes.map((c) => (
+          {clashes.map((c) => (
             <p key={c} className="text-sm" style={{ color: "#991B1B" }}>{c}</p>
           ))}
           <p className="text-xs mt-1.5" style={{ color: "#B91C1C" }}>

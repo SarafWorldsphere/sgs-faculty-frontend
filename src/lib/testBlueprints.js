@@ -90,7 +90,7 @@ export let TEST_TYPES = [
     id: "term",
     label: "Term exam",
     shortLabel: "term exam",
-    note: "80 marks · full syllabus",
+    note: "80 marks · syllabus covered",
     totalMarks: 80,
     minutes: 150,
     group: "school",
