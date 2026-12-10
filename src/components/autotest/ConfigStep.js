@@ -111,6 +111,11 @@ export default function ConfigStep({ onGenerate, initial, syllabus: board = "Sta
 
   const [testType, setTestType] = useState(initial?.testType ?? "pt");
   const [examNo,   setExamNo]   = useState(initial?.examNo ?? "PT-1");
+  // The paper pattern — the school test type whose marks and blueprint this
+  // paper follows. Defaults to the test's own, but the name and the marks are
+  // separate choices: schools weight the same test differently (one school's
+  // PT-1 is 50 marks and its PT-2 is 80), so the name must not fix the marks.
+  const [marksFrom, setMarksFrom] = useState(initial?.marksFrom ?? initial?.testType ?? "pt");
   const [syllabus, setSyllabus] = useState(EMPTY_SYLLABUS);
   const [mix,      setMix]      = useState(initial?.difficultyMix ?? DEFAULT_MIX);
   // A saved blueprint stores ids, counts and marks but no labels — the label
@@ -127,15 +132,25 @@ export default function ConfigStep({ onGenerate, initial, syllabus: board = "Sta
 
   const type = testTypeById(testType);
   const isCompetitive = type.group === "competitive";
+  const paper = isCompetitive ? type : testTypeById(marksFrom);
 
   // Changing the test type rebuilds the blueprint and the difficulty mix,
   // because both are properties of the kind of test being set.
   const chooseType = (id) => {
     setTestType(id);
+    setMarksFrom(id);
     setRows(rowsForTestType(id));
     const next = testTypeById(id);
     setMix(next.group === "competitive" ? COMPETITIVE_MIX : DEFAULT_MIX);
     setMinutes(next.minutes);
+  };
+
+  // Changing the marks keeps the test's name and loads the blueprint and time
+  // of the pattern that carries those marks.
+  const chooseMarks = (id) => {
+    setMarksFrom(id);
+    setRows(rowsForTestType(id));
+    setMinutes(testTypeById(id).minutes);
   };
 
   const choosePattern = (id) => {
@@ -157,8 +172,8 @@ export default function ConfigStep({ onGenerate, initial, syllabus: board = "Sta
   // reach it. A competitive paper has no such number — the pattern sets the
   // count, and 45 questions is a 45-mark paper. Checking it against the
   // competitive default of 50 would have failed NMMS and both olympiads.
-  const target = isCompetitive ? total : type.totalMarks;
-  const balanced = isCompetitive ? total > 0 : Math.abs(total - type.totalMarks) < 0.01;
+  const target = isCompetitive ? total : paper.totalMarks;
+  const balanced = isCompetitive ? total > 0 : Math.abs(total - paper.totalMarks) < 0.01;
 
   // What the AI service accepts today for a competitive paper. NMMS at 45 and
   // the olympiads at 35 fall outside it, so the teacher is told here rather
@@ -187,6 +202,7 @@ export default function ConfigStep({ onGenerate, initial, syllabus: board = "Sta
     const activePattern = EXAM_PATTERNS.find((p) => p.id === pattern);
     return {
       testType,
+      marksFrom: isCompetitive ? null : marksFrom,
       examNo:   type.numbered ? examNo : null,
       examType: examTypeFor(testType, examNo),
       label:      type.label,
@@ -261,7 +277,7 @@ export default function ConfigStep({ onGenerate, initial, syllabus: board = "Sta
                     {t.label}
                   </span>
                   <span style={{ display: "block", fontSize: 12, marginTop: 2, color: on ? "#4F46E5" : "#94A3B8" }}>
-                    {on ? `${t.totalMarks} marks · selected` : t.note}
+                    {on ? `${paper.totalMarks} marks · selected` : t.note}
                   </span>
                 </button>
               );
@@ -295,6 +311,23 @@ export default function ConfigStep({ onGenerate, initial, syllabus: board = "Sta
               </select>
               <span style={{ fontSize: 12, color: "#94A3B8" }}>
                 Links the paper to the exam record, so marks entry can use it later.
+              </span>
+            </div>
+          )}
+
+          {!isCompetitive && (
+            <div style={{ marginTop: 14, display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
+              <label htmlFor="paper-marks" style={{ fontSize: 13, color: "#475569" }}>Total marks</label>
+              <select id="paper-marks" value={marksFrom} onChange={(e) => chooseMarks(e.target.value)}
+                style={{ height: 34, padding: "0 10px", border: "1.5px solid #E2E8F0", borderRadius: 8, background: "#fff" }}>
+                {school.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.totalMarks} marks{t.id === testType ? "" : ` · ${t.shortLabel || t.label} pattern`}
+                  </option>
+                ))}
+              </select>
+              <span style={{ fontSize: 12, color: "#94A3B8" }}>
+                Your school sets the marks for each test. Changing them loads that paper pattern.
               </span>
             </div>
           )}
@@ -376,7 +409,7 @@ export default function ConfigStep({ onGenerate, initial, syllabus: board = "Sta
               {isCompetitive ? "Paper" : "Paper blueprint"}
             </h2>
             {!isCompetitive && (
-              <button type="button" onClick={() => setRows(rowsForTestType(testType))}
+              <button type="button" onClick={() => setRows(rowsForTestType(marksFrom))}
                 style={{ padding: "6px 12px", borderRadius: 8, border: "1.5px solid #E2E8F0", background: "#fff", fontSize: 12, fontWeight: 600, color: "#475569", cursor: "pointer" }}>
                 Reset to default
               </button>
@@ -490,8 +523,8 @@ export default function ConfigStep({ onGenerate, initial, syllabus: board = "Sta
             {isCompetitive
               ? `${qCount} question${qCount === 1 ? "" : "s"} × ${qMarks} mark${qMarks === 1 ? "" : "s"} = ${total} marks · ${minutes} minutes.`
               : balanced
-              ? `Matches the ${target} marks a ${type.shortLabel} carries.`
-              : `${total} marks, but a ${type.shortLabel} is out of ${target}. Adjust before generating.`}
+              ? `Matches the ${target} marks set for this ${type.shortLabel}.`
+              : `${total} marks, but this ${type.shortLabel} is out of ${target}. Adjust before generating.`}
           </p>
         </section>
 

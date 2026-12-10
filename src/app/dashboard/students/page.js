@@ -789,6 +789,9 @@ export default function StudentsPage() {
   const [isLoading,     setIsLoading]     = useState(true);
   const [error,         setError]         = useState(null);
   const [search,        setSearch]        = useState("");
+  // A teacher taking 9th A and 9th D gets both on one roll, where roll numbers
+  // repeat (A's 19 next to D's 19). "" means every section.
+  const [section,       setSection]       = useState("");
   const [page,          setPage]          = useState(1);
   const [drawerStudent, setDrawerStudent] = useState(null);
   const [notifyStudent, setNotifyStudent] = useState(null);
@@ -848,10 +851,14 @@ export default function StudentsPage() {
       .finally(() => setIsLoading(false));
   }, []);
 
+  const sections = [...new Set(students.map(s => (s.section || "").trim()).filter(Boolean))].sort();
+
   const filtered = students.filter(s =>
-    (s.full_name || "").toLowerCase().includes(search.toLowerCase()) ||
-    (s.roll_no || "").toLowerCase().includes(search.toLowerCase()) ||
-    (s.guardian_name || "").toLowerCase().includes(search.toLowerCase())
+    (!section || (s.section || "").trim() === section) && (
+      (s.full_name || "").toLowerCase().includes(search.toLowerCase()) ||
+      (s.roll_no || "").toLowerCase().includes(search.toLowerCase()) ||
+      (s.guardian_name || "").toLowerCase().includes(search.toLowerCase())
+    )
   );
 
   // A full roster ran to one long scroll. Twelve rows fill the table without
@@ -886,6 +893,25 @@ export default function StudentsPage() {
               <span className="font-semibold" style={{ color: "#6366F1" }}>{students.length}</span> students enrolled
             </p>
           </div>
+
+          {sections.length > 1 && (
+            <div className="flex items-center gap-1.5" role="group" aria-label="Filter by section">
+              {["", ...sections].map(sec => {
+                const active = section === sec;
+                const count  = sec ? students.filter(s => (s.section || "").trim() === sec).length : students.length;
+                return (
+                  <button key={sec || "all"} type="button" onClick={() => { setSection(sec); setPage(1); }}
+                    aria-pressed={active}
+                    className="px-3 py-2 text-xs font-semibold rounded-xl transition-all cursor-pointer"
+                    style={active
+                      ? { background: "#6366F1", color: "white", border: "1.5px solid #6366F1" }
+                      : { background: "white", color: "#475569", border: "1.5px solid #E2E8F0" }}>
+                    {sec ? `Section ${sec}` : "All"} <span style={{ opacity: 0.75 }}>({count})</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           <div className="relative w-full sm:w-72">
             <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: "#94A3B8" }}
@@ -946,7 +972,7 @@ export default function StudentsPage() {
                         title="Select all on this page"
                       />
                     </th>
-                    {["Roll No.", "Name", "Gender", "Parent / Guardian", "Phone", "Avg %", "Grade", "Actions"].map(h => (
+                    {["Roll No.", ...(sections.length > 1 ? ["Section"] : []), "Name", "Gender", "Parent / Guardian", "Phone", "Avg %", "Grade", "Actions"].map(h => (
                       <th key={h} className="text-left px-4 py-3.5 text-[10px] font-bold uppercase tracking-widest"
                         style={{ color: "#6366F1" }}>{h}</th>
                     ))}
@@ -983,6 +1009,10 @@ export default function StudentsPage() {
                         </td>
 
                         <td className="px-4 py-3.5 font-mono text-xs" style={{ color: "#94A3B8" }}>{s.roll_no}</td>
+
+                        {sections.length > 1 && (
+                          <td className="px-4 py-3.5 text-xs font-semibold" style={{ color: "#7C3AED" }}>{s.section || "—"}</td>
+                        )}
 
                         <td className="px-4 py-3.5">
                           <button
@@ -1049,7 +1079,7 @@ export default function StudentsPage() {
                   })}
                   {filtered.length === 0 && (
                     <tr>
-                      <td colSpan={9} className="px-5 py-12 text-center text-sm" style={{ color: "#94A3B8" }}>
+                      <td colSpan={sections.length > 1 ? 10 : 9} className="px-5 py-12 text-center text-sm" style={{ color: "#94A3B8" }}>
                         No students found.
                       </td>
                     </tr>
