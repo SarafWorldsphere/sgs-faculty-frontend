@@ -18,6 +18,13 @@ export default function Header({ onMenuToggle }) {
     (activeClass?.subjects?.length ? activeClass.subjects.join(", ") : null) ||
     user?.subject ||
     null;
+
+  // Where this teacher is class teacher, across all their classes — not just
+  // the selected one, since it is a fact about the teacher. e.g. "9th Grade-A".
+  const classTeacherOf = (classes ?? [])
+    .filter((c) => c.class_teacher_sections?.length)
+    .map((c) => `${c.class_name || `Class ${c.class_id}`}-${c.class_teacher_sections.join("/")}`)
+    .join(", ");
   const [notices, setNotices] = useState([]);
   // Opening the panel marks every announcement in it as read. What was read
   // is kept as notice ids, per teacher, in localStorage (so per device).
@@ -134,6 +141,13 @@ export default function Header({ onMenuToggle }) {
                   {user.totalStudents} Students
                 </span>
               </>
+            )}
+            {classTeacherOf && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold"
+                style={{ background: "#ECFDF5", color: "#047857", border: "1px solid #A7F3D0" }}
+                title="You are the class teacher of this class">
+                Class Teacher · {classTeacherOf}
+              </span>
             )}
             <span className="hidden md:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold" style={{ background: "linear-gradient(135deg,#EEF2FF,#F5F3FF)", color: "#8B5CF6", border: "1px solid #DDD6FE" }}>
               ⚡ AI Active
