@@ -9,6 +9,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
+import Pagination from "@/components/ui/Pagination";
 import {
   fetchClasses,
   fetchSubjects,
@@ -19,6 +20,9 @@ import {
   deleteChapterFile,
 } from "@/lib/api";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import Select from "@/components/ui/Select";
+
+const PER_PAGE = 12;
 
 const selectStyle = {
   background: "white",
@@ -45,18 +49,17 @@ function PickerField({ label, options, value, onChange, disabled, placeholder, g
   }
 
   return (
-    <select
+    <Select
       value={value}
-      onChange={e => onChange(e.target.value)}
+      onChange={onChange}
       disabled={disabled}
-      className="w-full px-3 py-2.5 rounded-xl text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+      className="w-full"
       style={selectStyle}
-    >
-      <option value="">{placeholder}</option>
-      {options.map(o => (
-        <option key={getId(o)} value={getId(o)}>{getLabel(o)}</option>
-      ))}
-    </select>
+      placeholder={placeholder}
+      options={options}
+      getId={getId}
+      getLabel={getLabel}
+    />
   );
 }
 
@@ -76,6 +79,7 @@ export default function StudyMaterial() {
   const [chapterId, setChapterId] = useState("");
 
   const [files, setFiles] = useState([]);
+  const [filesPage, setFilesPage] = useState(1);
   const [filesLoading, setFilesLoading] = useState(false);
   const [busy, setBusy] = useState("");        // "upload" | "replace:<id>" | "delete:<id>"
   const [message, setMessage] = useState(null); // { type: "ok" | "err", text }
@@ -83,6 +87,9 @@ export default function StudyMaterial() {
   const uploadRef = useRef(null);
   const replaceRef = useRef(null);
   const replaceTarget = useRef(null);
+  const filesTotalPages = Math.max(1, Math.ceil(files.length / PER_PAGE));
+  const safeFilesPage = Math.min(filesPage, filesTotalPages);
+  const visibleFiles = files.slice((safeFilesPage - 1) * PER_PAGE, safeFilesPage * PER_PAGE);
 
   // Classes on mount — with only one class there is nothing to choose, so
   // select it straight away (the same applies to subjects below).
@@ -229,7 +236,7 @@ export default function StudyMaterial() {
           label="Class"
           options={classes}
           value={classId}
-          onChange={setClassId}
+          onChange={(value) => { setClassId(value); setFilesPage(1); }}
           placeholder="Select class"
           getId={c => c.class_id}
           getLabel={c => c.label || c.class_name}
@@ -238,7 +245,7 @@ export default function StudyMaterial() {
           label="Subject"
           options={subjects}
           value={subjectId}
-          onChange={setSubjectId}
+          onChange={(value) => { setSubjectId(value); setFilesPage(1); }}
           disabled={!classId}
           placeholder={classId ? "Select subject" : "Select class first"}
           getId={s => s.subject_id}
@@ -248,7 +255,7 @@ export default function StudyMaterial() {
           label="Chapter"
           options={chapters}
           value={chapterId}
-          onChange={setChapterId}
+          onChange={(value) => { setChapterId(value); setFilesPage(1); }}
           disabled={!subjectId}
           placeholder={subjectId ? "Select chapter" : "Select subject first"}
           getId={ch => ch.chapter_id}
@@ -307,7 +314,7 @@ export default function StudyMaterial() {
           )}
 
           <div className="space-y-2">
-            {files.map(f => (
+            {visibleFiles.map(f => (
               <div
                 key={f.file_id}
                 className="flex items-center justify-between gap-3 p-3 rounded-xl"
@@ -364,6 +371,14 @@ export default function StudyMaterial() {
               </div>
             ))}
           </div>
+          <Pagination
+            page={safeFilesPage}
+            totalPages={filesTotalPages}
+            total={files.length}
+            perPage={PER_PAGE}
+            onChange={setFilesPage}
+            noun="files"
+          />
         </div>
       )}
       <ConfirmDialog

@@ -16,8 +16,13 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import { withClass } from "@/lib/activeClass";
 import { useAuth } from "@/context/AuthContext";
 import { todayISO } from "@/lib/dates";
+import DateField from "@/components/ui/DateField";
+import Pagination from "@/components/ui/Pagination";
+import SectionFilter from "@/components/ui/SectionFilter";
+import Select from "@/components/ui/Select";
 
 const API = process.env.NEXT_PUBLIC_API_BASE_URL;
+const PER_PAGE = 12;
 
 /* A weekly class test is not a scheduled school exam, so it has no row in
    sgs_exam_master. It is saved with exam_id omitted. */
@@ -73,6 +78,8 @@ export default function MarksEntryPage() {
   const [subject, setSubject] = useState("");
   const [date, setDate] = useState(todayISO());
   const [maxMarks, setMaxMarks] = useState("25");
+  const [section, setSection] = useState("");
+  const [page, setPage] = useState(1);
 
   // student_id -> { marks, absent }
   const [entries, setEntries] = useState({});
@@ -167,14 +174,42 @@ export default function MarksEntryPage() {
   const onKeyDown = (e, index) => {
     if (e.key !== "Enter") return;
     e.preventDefault();
-    const next = students[index + 1];
-    if (next) inputRefs.current[next.student_id]?.focus();
+    const next = filteredStudents[index + 1];
+    if (!next) return;
+    // The last row of a page continues onto the next page.
+    if ((index + 1) % PER_PAGE === 0) {
+      setPage((p) => p + 1);
+      setTimeout(() => inputRefs.current[next.student_id]?.focus(), 0);
+      return;
+    }
+    inputRefs.current[next.student_id]?.focus();
   };
 
   const filled = students.filter(
     (s) => entries[s.student_id]?.absent || entries[s.student_id]?.marks !== undefined
       && entries[s.student_id]?.marks !== ""
   ).length;
+
+  const sections = [...new Set(
+    students.map((student) => (student.section || "").trim()).filter(Boolean)
+  )].sort();
+  const filteredStudents = section
+    ? students.filter((student) => (student.section || "").trim() === section)
+    : students;
+  const totalPages = Math.max(1, Math.ceil(filteredStudents.length / PER_PAGE));
+  const safePage = Math.min(page, totalPages);
+  const visibleStudents = filteredStudents.slice((safePage - 1) * PER_PAGE, safePage * PER_PAGE);
+  const enteredBySection = Object.fromEntries([
+    ["", filled],
+    ...sections.map((name) => [
+      name,
+      students.filter((student) =>
+        (student.section || "").trim() === name &&
+        (entries[student.student_id]?.absent ||
+          (entries[student.student_id]?.marks !== undefined && entries[student.student_id]?.marks !== ""))
+      ).length,
+    ]),
+  ]);
 
   const scored = students
     .map((s) => entries[s.student_id])
@@ -304,18 +339,17 @@ export default function MarksEntryPage() {
       <div style={{ ...CARD, padding: 20 }}>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <Field label="Exam">
-            <select
-              style={INPUT}
+            <Select
               value={examId}
-              onChange={(e) => setExamId(e.target.value)}
-            >
-              <option value={WEEKLY}>Weekly class test</option>
-              {exams.map((e) => (
-                <option key={e.exam_id} value={e.exam_id}>
-                  {e.exam_name}
-                </option>
-              ))}
-            </select>
+              onChange={setExamId}
+              options={[
+                { value: WEEKLY, label: "Weekly class test" },
+                ...exams.map((exam) => ({ value: exam.exam_id, label: exam.exam_name })),
+              ]}
+              tone="dark"
+              style={INPUT}
+              aria-label="Exam"
+            />
           </Field>
 
           {/* A list where the teacher's subjects for this class are known, a
@@ -325,26 +359,33 @@ export default function MarksEntryPage() {
               teacher does not take. */}
           <Field label="Subject">
             {classSubjects.length > 0 ? (
-              <select style={INPUT} value={subject} onChange={(e) => setSubject(e.target.value)}>
-                {!classSubjects.includes(subject) && subject && (
-                  <option value={subject}>{subject}</option>
-                )}
-                {classSubjects.map((s) => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </select>
+              <Select
+                style={INPUT}
+                value={subject}
+                onChange={setSubject}
+                options={[
+                  ...(!classSubjects.includes(subject) && subject
+                    ? [{ value: subject, label: subject }]
+                    : []),
+                  ...classSubjects.map((name) => ({ value: name, label: name })),
+                ]}
+                tone="dark"
+                aria-label="Subject"
+              />
             ) : (
               <input style={INPUT} value={subject} onChange={(e) => setSubject(e.target.value)} />
             )}
           </Field>
 
           <Field label="Date">
-            <input
-              type="date"
+            <DateField
               style={INPUT}
               value={date}
               max={todayISO()}
-              onChange={(e) => setDate(e.target.value)}
+              onChange={setDate}
+              tone="dark"
+              clearable={false}
+              aria-label="Assessment date"
             />
           </Field>
 
@@ -400,16 +441,31 @@ export default function MarksEntryPage() {
           </span>
         </div>
 
+        {sections.length > 1 && (
+          <div className="px-5 py-3" style={{ borderBottom: "1px solid rgba(148,163,184,0.14)" }}>
+            <SectionFilter
+              students={students}
+              value={section}
+              enteredBySection={enteredBySection}
+              onChange={(next) => {
+                setSection(next);
+                setPage(1);
+              }}
+            />
+          </div>
+        )}
+
         {students.length === 0 ? (
           <div className="px-5 py-10 text-center text-sm" style={{ color: "#94A3B8" }}>
             No students in this class.
           </div>
         ) : (
           <div>
-            {students.map((s, i) => {
+            {visibleStudents.map((s, i) => {
               const e = entries[s.student_id] || {};
               const v = parseFloat(e.marks);
               const bad = !Number.isNaN(v) && (v > max || v < 0);
+              const studentIndex = (safePage - 1) * PER_PAGE + i;
               return (
                 <div
                   key={s.student_id}
@@ -425,6 +481,11 @@ export default function MarksEntryPage() {
                   >
                     {s.roll_no || "—"}
                   </span>
+                  {sections.length > 1 && (
+                    <span className="text-xs" style={{ color: "#7C3AED", width: 42, flex: "none" }}>
+                      {s.section || "—"}
+                    </span>
+                  )}
                   <span
                     className="text-sm flex-1 truncate"
                     style={{ color: e.absent ? "#64748B" : "#E2E8F0" }}
@@ -440,7 +501,7 @@ export default function MarksEntryPage() {
                     disabled={e.absent}
                     value={e.marks ?? ""}
                     onChange={(ev) => setEntry(s.student_id, { marks: ev.target.value })}
-                    onKeyDown={(ev) => onKeyDown(ev, i)}
+                    onKeyDown={(ev) => onKeyDown(ev, studentIndex)}
                     style={{
                       ...INPUT,
                       width: 86,
@@ -473,6 +534,14 @@ export default function MarksEntryPage() {
                 </div>
               );
             })}
+            <Pagination
+              page={safePage}
+              totalPages={totalPages}
+              total={filteredStudents.length}
+              perPage={PER_PAGE}
+              onChange={setPage}
+              noun="students"
+            />
           </div>
         )}
       </div>

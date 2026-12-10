@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import Select from "@/components/ui/Select";
 
 const API = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
 function getToken() {
@@ -173,11 +174,12 @@ export default function AudioTranslatorPage() {
         style={{ border: "1px solid rgba(99,102,241,0.1)" }}>
         <div className="flex-1 min-w-[140px]">
           <label className="text-xs font-semibold block mb-1.5" style={{ color: "#64748B" }}>Speak in</label>
-          <select value={sourceLang} onChange={e => setSourceLang(e.target.value)}
+          <Select value={sourceLang} onChange={setSourceLang}
             className="w-full text-sm rounded-xl px-3 py-2 outline-none cursor-pointer"
-            style={{ border: "1px solid #E2E8F0", color: "#0F172A", background: "#F8FAFC" }}>
-            {LANGUAGES.map(l => <option key={l.code} value={l.code}>{l.label}</option>)}
-          </select>
+            style={{ border: "1px solid #E2E8F0", color: "#0F172A", background: "#F8FAFC" }}
+            options={LANGUAGES.map((language) => ({ value: language.code, label: language.label }))}
+            aria-label="Source language"
+          />
         </div>
         <div className="mt-5 flex items-center" style={{ color: "#94A3B8" }}>
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -186,11 +188,13 @@ export default function AudioTranslatorPage() {
         </div>
         <div className="flex-1 min-w-[140px]">
           <label className="text-xs font-semibold block mb-1.5" style={{ color: "#64748B" }}>Translate to</label>
-          <select value={targetLang} onChange={e => setTargetLang(e.target.value)}
+          <Select value={targetLang} onChange={setTargetLang}
             className="w-full text-sm rounded-xl px-3 py-2 outline-none cursor-pointer"
-            style={{ border: "1px solid #E2E8F0", color: "#0F172A", background: "#F8FAFC" }}>
-            {LANGUAGES.filter(l => l.code !== sourceLang).map(l => <option key={l.code} value={l.code}>{l.label}</option>)}
-          </select>
+            style={{ border: "1px solid #E2E8F0", color: "#0F172A", background: "#F8FAFC" }}
+            options={LANGUAGES.filter((language) => language.code !== sourceLang)
+              .map((language) => ({ value: language.code, label: language.label }))}
+            aria-label="Target language"
+          />
         </div>
       </div>
 

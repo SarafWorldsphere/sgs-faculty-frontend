@@ -7,6 +7,7 @@ import { withClass } from "@/lib/activeClass";
 import { useAuth } from "@/context/AuthContext";
 import { useNotes } from "@/context/NotesContext";
 import Link from "next/link";
+import Pagination from "@/components/ui/Pagination";
 
 const API = process.env.NEXT_PUBLIC_API_BASE_URL;
 const TODAY = new Date();
@@ -22,6 +23,7 @@ function getDueDays(dueDateStr) {
 // fold and burying the one below it.
 const PREVIEW = 4;
 const PREVIEW_MOBILE = 3;
+const LIST_PER_PAGE = 12;
 
 function DueLabel({ days }) {
   if (days < 0)  return <span className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ background: "#FEF2F2", color: "#EF4444" }}>Overdue</span>;
@@ -72,6 +74,7 @@ export default function DashboardPage() {
   // "due" | "completion" | null — which alert card opened its full list.
   const [listModal, setListModal] = useState(null);
   const [listSearch, setListSearch] = useState("");
+  const [listPage, setListPage] = useState(1);
 
   useEffect(() => {
     const token = localStorage.getItem("swais_faculty_token");
@@ -198,7 +201,7 @@ export default function DashboardPage() {
     return (
       <button
         type="button"
-        onClick={() => { setListSearch(""); setListModal(kind); }}
+        onClick={() => { setListSearch(""); setListPage(1); setListModal(kind); }}
         className={`w-full mt-1 py-2.5 rounded-xl text-xs font-semibold cursor-pointer transition-colors ${rows.length > PREVIEW ? "" : "sm:hidden"}`}
         style={{ color: "#6366F1", background: "#EEF2FF" }}
         onMouseEnter={e => e.currentTarget.style.background = "#E0E7FF"}
@@ -540,11 +543,14 @@ export default function DashboardPage() {
         const isDue = listModal === "due";
         const rows  = isDue ? dueSorted : completionSorted;
         const q     = listSearch.trim().toLowerCase();
-        const shown = q
+        const filteredRows = q
           ? rows.filter(a =>
               (a.title || "").toLowerCase().includes(q) ||
               (a.subject || "").toLowerCase().includes(q))
           : rows;
+        const totalPages = Math.max(1, Math.ceil(filteredRows.length / LIST_PER_PAGE));
+        const safePage = Math.min(listPage, totalPages);
+        const shown = filteredRows.slice((safePage - 1) * LIST_PER_PAGE, safePage * LIST_PER_PAGE);
         return (
           <Modal
             isOpen
@@ -560,7 +566,7 @@ export default function DashboardPage() {
             {rows.length > 10 && (
               <input
                 value={listSearch}
-                onChange={e => setListSearch(e.target.value)}
+                onChange={e => { setListSearch(e.target.value); setListPage(1); }}
                 placeholder="Search by title or subject…"
                 className="w-full mb-4 px-3 py-2.5 text-sm rounded-xl focus:outline-none transition-all"
                 style={{ border: "1.5px solid #E2E8F0", background: "white", color: "#0F172A" }}
@@ -577,6 +583,16 @@ export default function DashboardPage() {
               <div className="space-y-2.5">
                 {shown.map(a => (isDue ? dueRow(a) : completionRow(a)))}
               </div>
+            )}
+            {filteredRows.length > 0 && (
+              <Pagination
+                page={safePage}
+                totalPages={totalPages}
+                total={filteredRows.length}
+                perPage={LIST_PER_PAGE}
+                onChange={setListPage}
+                noun="assignments"
+              />
             )}
           </Modal>
         );

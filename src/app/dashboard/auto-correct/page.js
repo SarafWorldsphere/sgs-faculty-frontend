@@ -1,8 +1,11 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import Select from "@/components/ui/Select";
+import Pagination from "@/components/ui/Pagination";
 
 const API = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
+const PER_PAGE = 12;
 function getToken() {
   return typeof window !== "undefined" ? localStorage.getItem("swais_faculty_token") : null;
 }
@@ -39,6 +42,8 @@ export default function AutoCorrectPage() {
   const [saving,        setSaving]        = useState(false);
   const [saveError,     setSaveError]     = useState("");
   const [savedFor,      setSavedFor]      = useState([]);   // student ids kept this sitting
+  const [questionPage,  setQuestionPage]  = useState(1);
+  const [resultPage,    setResultPage]    = useState(1);
 
   /* Marking happens one paper at a time, but a class belongs on one test row.
      The first save creates the assessment and hands back its id; every paper
@@ -67,6 +72,7 @@ export default function AutoCorrectPage() {
       } else {
         setQuestions(data.questions);
       }
+      setQuestionPage(1);
     } catch (err) {
       setQuestions([]);
       setUploadError(err.message || "Couldn't read the PDF. Please try again.");
@@ -91,6 +97,19 @@ export default function AutoCorrectPage() {
   }, []);
 
   const totalMarks = questions.reduce((s, q) => s + q.maxMarks, 0);
+  const questionTotalPages = Math.max(1, Math.ceil(questions.length / PER_PAGE));
+  const safeQuestionPage = Math.min(questionPage, questionTotalPages);
+  const visibleQuestions = questions.slice(
+    (safeQuestionPage - 1) * PER_PAGE,
+    safeQuestionPage * PER_PAGE
+  );
+  const resultItems = results?.items || [];
+  const resultTotalPages = Math.max(1, Math.ceil(resultItems.length / PER_PAGE));
+  const safeResultPage = Math.min(resultPage, resultTotalPages);
+  const visibleResults = resultItems.slice(
+    (safeResultPage - 1) * PER_PAGE,
+    safeResultPage * PER_PAGE
+  );
 
   /**
    * Keep the result.
@@ -179,6 +198,7 @@ export default function AutoCorrectPage() {
       );
       const total = corrected.reduce((s, r) => s + r.marks_awarded, 0);
       setResults({ items: corrected, total, max: totalMarks, percentage: totalMarks ? Math.round((total / totalMarks) * 100) : 0 });
+      setResultPage(1);
       setStep(3);
     } finally {
       setIsProcessing(false);
@@ -190,6 +210,8 @@ export default function AutoCorrectPage() {
     setSaveError("");
     setAnswers({});
     setResults(null);
+    setQuestionPage(1);
+    setResultPage(1);
   };
 
   return (
@@ -247,14 +269,18 @@ export default function AutoCorrectPage() {
 
           <div>
             <label className="text-xs font-semibold block mb-2" style={{ color: "#64748B" }}>Topic / Chapter</label>
-            <select value={selectedTopic} onChange={e => setSelectedTopic(e.target.value)}
-              className="w-full text-sm rounded-xl px-3 py-2.5 outline-none"
-              style={{ border: "1px solid #E2E8F0", color: "#0F172A", background: "#F8FAFC" }}>
-              <option value="">-- Select topic --</option>
-              {topics.map(t => (
-                <option key={t.chapter_id} value={t.content_title}>{t.content_title}</option>
-              ))}
-            </select>
+            <Select
+              value={selectedTopic}
+              onChange={setSelectedTopic}
+              className="w-full"
+              style={{ border: "1px solid #E2E8F0", color: "#0F172A", background: "#F8FAFC" }}
+              placeholder="-- Select topic --"
+              options={topics.map((topic) => ({
+                value: topic.content_title,
+                label: topic.content_title,
+              }))}
+              aria-label="Topic / Chapter"
+            />
           </div>
 
           <div>
@@ -280,14 +306,18 @@ export default function AutoCorrectPage() {
           {studentMode === "student" && (
             <div>
               <label className="text-xs font-semibold block mb-2" style={{ color: "#64748B" }}>Select Student</label>
-              <select value={selectedStudent} onChange={e => setSelectedStudent(e.target.value)}
-                className="w-full text-sm rounded-xl px-3 py-2.5 outline-none"
-                style={{ border: "1px solid #E2E8F0", color: "#0F172A", background: "#F8FAFC" }}>
-                <option value="">-- Select student --</option>
-                {students.map(s => (
-                  <option key={s.student_id} value={s.student_id}>{s.roll_no}. {s.full_name}</option>
-                ))}
-              </select>
+              <Select
+                value={selectedStudent}
+                onChange={setSelectedStudent}
+                className="w-full"
+                style={{ border: "1px solid #E2E8F0", color: "#0F172A", background: "#F8FAFC" }}
+                placeholder="-- Select student --"
+                options={students.map((student) => ({
+                  value: student.student_id,
+                  label: `${student.roll_no}. ${student.full_name}`,
+                }))}
+                aria-label="Select student"
+              />
             </div>
           )}
 
@@ -313,10 +343,10 @@ export default function AutoCorrectPage() {
                 <span className="font-normal" style={{ color: "#94A3B8" }}> — review & remove any that look wrong</span>
               </p>
               <ul className="space-y-1.5 max-h-44 overflow-y-auto">
-                {questions.map((q, i) => (
+                {visibleQuestions.map((q, i) => (
                   <li key={q.id} className="flex items-start justify-between gap-2 text-xs" style={{ color: "#475569" }}>
                     <span className="min-w-0">
-                      <span className="font-semibold">{i + 1}.</span> {q.question}{" "}
+                      <span className="font-semibold">{(safeQuestionPage - 1) * PER_PAGE + i + 1}.</span> {q.question}{" "}
                       <span style={{ color: "#94A3B8" }}>({q.maxMarks})</span>
                     </span>
                     <button onClick={() => setQuestions(qs => qs.filter(x => x.id !== q.id))}
@@ -324,10 +354,18 @@ export default function AutoCorrectPage() {
                   </li>
                 ))}
               </ul>
+              <Pagination
+                page={safeQuestionPage}
+                totalPages={questionTotalPages}
+                total={questions.length}
+                perPage={PER_PAGE}
+                onChange={setQuestionPage}
+                noun="questions"
+              />
             </div>
           )}
 
-          <button onClick={() => setStep(2)} disabled={questions.length === 0}
+          <button onClick={() => { setQuestionPage(1); setStep(2); }} disabled={questions.length === 0}
             className="w-full py-3 rounded-xl text-sm font-semibold text-white cursor-pointer transition-all disabled:opacity-50 disabled:cursor-not-allowed"
             style={{ background: "linear-gradient(135deg,#6366F1,#8B5CF6)" }}>
             Start Entering Answers →
@@ -338,14 +376,14 @@ export default function AutoCorrectPage() {
       {/* Step 2: Enter Answers */}
       {step === 2 && (
         <div className="space-y-4">
-          {questions.map((q, idx) => (
+          {visibleQuestions.map((q, idx) => (
             <div key={q.id} className="bg-white rounded-2xl p-5"
               style={{ border: "1px solid rgba(99,102,241,0.1)" }}>
               <div className="flex items-start justify-between gap-3 mb-3">
                 <div className="flex items-start gap-2.5">
                   <span className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0 mt-0.5"
                     style={{ background: "linear-gradient(135deg,#6366F1,#8B5CF6)" }}>
-                    {idx + 1}
+                    {(safeQuestionPage - 1) * PER_PAGE + idx + 1}
                   </span>
                   <p className="text-sm font-semibold" style={{ color: "#0F172A" }}>{q.question}</p>
                 </div>
@@ -386,6 +424,14 @@ export default function AutoCorrectPage() {
               )}
             </div>
           ))}
+          <Pagination
+            page={safeQuestionPage}
+            totalPages={questionTotalPages}
+            total={questions.length}
+            perPage={PER_PAGE}
+            onChange={setQuestionPage}
+            noun="questions"
+          />
 
           <div className="flex gap-3">
             <button onClick={() => setStep(1)}
@@ -468,7 +514,7 @@ export default function AutoCorrectPage() {
           </div>
 
           {/* Per-question breakdown */}
-          {results.items.map((r, idx) => (
+          {visibleResults.map((r, idx) => (
             <div key={r.question_id} className="bg-white rounded-2xl p-5"
               style={{ border: `1px solid ${r.is_correct ? "rgba(16,185,129,0.2)" : "rgba(99,102,241,0.1)"}` }}>
               <div className="flex items-start justify-between gap-3 mb-2">
@@ -477,7 +523,9 @@ export default function AutoCorrectPage() {
                     style={{ background: r.is_correct ? "#10B981" : "#F59E0B" }}>
                     {r.is_correct ? "✓" : "~"}
                   </span>
-                  <p className="text-sm font-semibold" style={{ color: "#0F172A" }}>Q{idx + 1}. {r.question}</p>
+                  <p className="text-sm font-semibold" style={{ color: "#0F172A" }}>
+                    Q{(safeResultPage - 1) * PER_PAGE + idx + 1}. {r.question}
+                  </p>
                 </div>
                 <span className="text-xs font-bold shrink-0 px-2 py-0.5 rounded-full"
                   style={{ background: r.is_correct ? "#ECFDF5" : "#EEF2FF", color: r.is_correct ? "#10B981" : "#6366F1" }}>
@@ -494,6 +542,14 @@ export default function AutoCorrectPage() {
               </div>
             </div>
           ))}
+          <Pagination
+            page={safeResultPage}
+            totalPages={resultTotalPages}
+            total={resultItems.length}
+            perPage={PER_PAGE}
+            onChange={setResultPage}
+            noun="questions"
+          />
 
           <button onClick={handleReset}
             className="w-full py-3 rounded-xl text-sm font-semibold cursor-pointer transition-all"

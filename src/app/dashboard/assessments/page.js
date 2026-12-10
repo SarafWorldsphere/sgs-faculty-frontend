@@ -3,8 +3,12 @@
 import { useState, useEffect, useMemo } from "react";
 import { fetchMonthlyMarks } from "@/lib/api";
 import { withClass } from "@/lib/activeClass";
+import Pagination from "@/components/ui/Pagination";
+import SectionFilter from "@/components/ui/SectionFilter";
+import Select from "@/components/ui/Select";
 
 const API = process.env.NEXT_PUBLIC_API_BASE_URL;
+const PER_PAGE = 12;
 
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
                      "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -101,6 +105,8 @@ function ResultDrawer({ assessment, onClose, onSaved }) {
   const [drafts,    setDrafts]    = useState({});   // student_id -> { marks, absent }
   const [saving,    setSaving]    = useState(false);
   const [saveError, setSaveError] = useState(null);
+  const [section, setSection] = useState("");
+  const [page, setPage] = useState(1);
 
   useEffect(() => {
     const token = localStorage.getItem("swais_faculty_token");
@@ -129,6 +135,16 @@ function ResultDrawer({ assessment, onClose, onSaved }) {
   }, [assessment.assessment_id]);
 
   const cfg = TYPE_CONFIG[assessment.assessment_type] || TYPE_CONFIG.test;
+  const results = detail?.results || [];
+  const sections = [...new Set(
+    results.map((result) => (result.section || "").trim()).filter(Boolean)
+  )].sort();
+  const filteredResults = section
+    ? results.filter((result) => (result.section || "").trim() === section)
+    : results;
+  const totalPages = Math.max(1, Math.ceil(filteredResults.length / PER_PAGE));
+  const safePage = Math.min(page, totalPages);
+  const visibleResults = filteredResults.slice((safePage - 1) * PER_PAGE, safePage * PER_PAGE);
 
   // Compute star performer + at-risk + distribution from results
   const { star, atRisk, dist, presentCount } = useMemo(() => {
@@ -276,6 +292,15 @@ function ResultDrawer({ assessment, onClose, onSaved }) {
             </button>
           </div>
 
+          <Pagination
+            page={safeMonthlyPage}
+            totalPages={monthlyTotalPages}
+            total={filteredMonthlyStudents.length}
+            perPage={PER_PAGE}
+            onChange={setMonthlyPage}
+            noun="students"
+          />
+
           {/* Meta pills — read from `detail` once it has loaded, so a
               correction updates the submitted count and average in place
               instead of showing the figures the list was opened with. */}
@@ -382,18 +407,24 @@ function ResultDrawer({ assessment, onClose, onSaved }) {
                 </div>
               )}
 
+              <SectionFilter
+                students={results}
+                value={section}
+                onChange={(next) => { setSection(next); setPage(1); }}
+              />
+
               {/* Results table */}
               <table className="w-full text-sm">
                 <thead className="sticky top-0" style={{ background: "linear-gradient(135deg,#EEF2FF,#F5F3FF)", borderBottom: "1px solid rgba(99,102,241,0.1)" }}>
                   <tr>
-                    {["Roll", "Name", "Marks", "%", "Grade"].map((h, i) => (
-                      <th key={h} className={`px-4 py-3 text-[10px] font-bold uppercase tracking-widest ${i >= 2 ? "text-right" : "text-left"} ${i === 4 ? "text-center" : ""}`}
+                    {["Roll", "Name", ...(sections.length > 1 ? ["Section"] : []), "Marks", "%", "Grade"].map((h) => (
+                      <th key={h} className={`px-4 py-3 text-[10px] font-bold uppercase tracking-widest ${["Marks", "%"].includes(h) ? "text-right" : h === "Grade" ? "text-center" : "text-left"}`}
                         style={{ color: "#6366F1" }}>{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
-                  {detail?.results?.map((r) => {
+                  {visibleResults.map((r) => {
                     const d = editing ? drafts[r.student_id] : null;
 
                     // While editing, the percentage and grade follow what the
@@ -427,6 +458,11 @@ function ResultDrawer({ assessment, onClose, onSaved }) {
                             {r.student_name}
                           </span>
                         </td>
+                        {sections.length > 1 && (
+                          <td className="px-4 py-2.5 text-xs font-semibold" style={{ color: "#7C3AED" }}>
+                            {r.section || "—"}
+                          </td>
+                        )}
                         <td className="px-4 py-2.5 text-right">
                           {editing ? (
                             <div className="flex items-center justify-end gap-2">
@@ -470,6 +506,14 @@ function ResultDrawer({ assessment, onClose, onSaved }) {
                   })}
                 </tbody>
               </table>
+              <Pagination
+                page={safePage}
+                totalPages={totalPages}
+                total={filteredResults.length}
+                perPage={PER_PAGE}
+                onChange={setPage}
+                noun="students"
+              />
             </>
           )}
         </div>
@@ -525,6 +569,9 @@ export default function AssessmentsPage() {
   const [selected,       setSelected]       = useState(null);
   const [typeFilter,     setTypeFilter]     = useState("all");
   const [subjectFilter,  setSubjectFilter]  = useState("all");
+  const [assessmentPage, setAssessmentPage] = useState(1);
+  const [monthlySection, setMonthlySection] = useState("");
+  const [monthlyPage,    setMonthlyPage]    = useState(1);
 
   /* Two ways to read the same marks. "By test" is the existing list — how the
      class did on one paper. "By student" answers the question a parent meeting
@@ -552,6 +599,19 @@ export default function AssessmentsPage() {
   const monthReady   = monthly && monthly.forKey === monthKey;
   const monthlyData  = monthReady ? monthly.data : null;
   const monthlyError = monthReady ? monthly.error : null;
+  const monthlyStudents = monthlyData?.students || [];
+  const monthlySections = [...new Set(
+    monthlyStudents.map((student) => (student.section || "").trim()).filter(Boolean)
+  )].sort();
+  const filteredMonthlyStudents = monthlySection
+    ? monthlyStudents.filter((student) => (student.section || "").trim() === monthlySection)
+    : monthlyStudents;
+  const monthlyTotalPages = Math.max(1, Math.ceil(filteredMonthlyStudents.length / PER_PAGE));
+  const safeMonthlyPage = Math.min(monthlyPage, monthlyTotalPages);
+  const visibleMonthlyStudents = filteredMonthlyStudents.slice(
+    (safeMonthlyPage - 1) * PER_PAGE,
+    safeMonthlyPage * PER_PAGE
+  );
 
   useEffect(() => {
     const token = localStorage.getItem("swais_faculty_token");
@@ -603,6 +663,12 @@ export default function AssessmentsPage() {
       return typeMatch && subjectMatch;
     });
   }, [assessments, typeFilter, subjectFilter]);
+  const assessmentTotalPages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
+  const safeAssessmentPage = Math.min(assessmentPage, assessmentTotalPages);
+  const visibleAssessments = filtered.slice(
+    (safeAssessmentPage - 1) * PER_PAGE,
+    safeAssessmentPage * PER_PAGE
+  );
 
   return (
     <>
@@ -678,13 +744,17 @@ export default function AssessmentsPage() {
             {view === "student" && (
               <label className="flex items-center gap-2 text-xs" style={{ color: "#94A3B8" }}>
                 Month
-                <select value={month} onChange={(e) => setMonth(e.target.value)}
-                  className="text-xs font-semibold px-2.5 py-1.5 rounded-lg cursor-pointer outline-none"
-                  style={{ background: "#FFFFFF", color: "#0F172A", border: "1px solid #E2E8F0" }}>
-                  {recentMonths().map((m) => (
-                    <option key={m} value={m}>{monthLabel(m)}</option>
-                  ))}
-                </select>
+                <Select
+                  value={month}
+                  onChange={(value) => {
+                    setMonth(value);
+                    setMonthlySection("");
+                    setMonthlyPage(1);
+                  }}
+                  options={recentMonths().map((m) => ({ value: m, label: monthLabel(m) }))}
+                  size="sm"
+                  aria-label="Month"
+                />
               </label>
             )}
           </div>
@@ -706,7 +776,7 @@ export default function AssessmentsPage() {
                 const count = typeCounts[c.value] || 0;
                 return (
                   <button key={c.value}
-                    onClick={() => setTypeFilter(c.value)}
+                    onClick={() => { setTypeFilter(c.value); setAssessmentPage(1); }}
                     className="px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-all"
                     style={{
                       background: isActive ? c.color : c.bg,
@@ -728,7 +798,12 @@ export default function AssessmentsPage() {
                   const isActive = subjectFilter === s;
                   return (
                     <button key={s}
-                      onClick={() => setSubjectFilter(s)}
+                      onClick={() => {
+                        setSubjectFilter(s);
+                        setMonthlySection("");
+                        setMonthlyPage(1);
+                        setAssessmentPage(1);
+                      }}
                       className="px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-all"
                       style={{
                         background: isActive ? "#6366F1" : "#EEF2FF",
@@ -777,12 +852,23 @@ export default function AssessmentsPage() {
                 </span>
               </div>
 
+              <div className="px-5 py-3">
+                <SectionFilter
+                  students={monthlyStudents}
+                  value={monthlySection}
+                  onChange={(next) => { setMonthlySection(next); setMonthlyPage(1); }}
+                />
+              </div>
+
               <div className="overflow-x-auto">
                 <table className="w-full text-sm" style={{ minWidth: 640 }}>
                   <thead style={{ background: "linear-gradient(135deg,#EEF2FF,#F5F3FF)", borderBottom: "1px solid rgba(99,102,241,0.1)" }}>
                     <tr>
                       <th className="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-widest" style={{ color: "#6366F1" }}>Roll</th>
                       <th className="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-widest" style={{ color: "#6366F1" }}>Student</th>
+                      {monthlySections.length > 1 && (
+                        <th className="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-widest" style={{ color: "#6366F1" }}>Section</th>
+                      )}
                       {monthlyData.assessments.map((a) => (
                         <th key={a.assessment_id}
                           onClick={() => setSelected(a)}
@@ -800,7 +886,7 @@ export default function AssessmentsPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {monthlyData.students.map((s) => {
+                    {visibleMonthlyStudents.map((s) => {
                       const cellFor = (id) => s.marks.find((m) => m.assessment_id === id);
                       const grade = getGrade(s.percentage);
                       const gs = GRADE_STYLE[grade];
@@ -808,6 +894,9 @@ export default function AssessmentsPage() {
                         <tr key={s.student_id} style={{ borderBottom: "1px solid #F1F5F9" }}>
                           <td className="px-4 py-2.5 font-mono text-xs" style={{ color: "#94A3B8" }}>{s.roll_number}</td>
                           <td className="px-4 py-2.5 font-medium" style={{ color: "#0F172A" }}>{s.name}</td>
+                          {monthlySections.length > 1 && (
+                            <td className="px-4 py-2.5 text-xs font-semibold" style={{ color: "#7C3AED" }}>{s.section || "—"}</td>
+                          )}
                           {monthlyData.assessments.map((a) => {
                             const c = cellFor(a.assessment_id);
                             return (
@@ -844,6 +933,15 @@ export default function AssessmentsPage() {
                 </table>
               </div>
 
+              <Pagination
+                page={safeMonthlyPage}
+                totalPages={monthlyTotalPages}
+                total={filteredMonthlyStudents.length}
+                perPage={PER_PAGE}
+                onChange={setMonthlyPage}
+                noun="students"
+              />
+
               {/* A student absent for one of four tests is scored out of the
                   three they sat, not all four — otherwise a day off reads as a
                   collapse in performance. */}
@@ -876,7 +974,7 @@ export default function AssessmentsPage() {
           </div>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {filtered.map((a) => {
+            {visibleAssessments.map((a) => {
               const cfg = TYPE_CONFIG[a.assessment_type] || TYPE_CONFIG.test;
               const submittedPct = a.total_students
                 ? Math.round((a.submitted / a.total_students) * 100)
@@ -961,6 +1059,18 @@ export default function AssessmentsPage() {
             })}
           </div>
         ))}
+        {view === "test" && !isLoading && !error && filtered.length > 0 && (
+          <div className="bg-white rounded-2xl" style={{ border: "1px solid rgba(99,102,241,0.1)" }}>
+            <Pagination
+              page={safeAssessmentPage}
+              totalPages={assessmentTotalPages}
+              total={filtered.length}
+              perPage={PER_PAGE}
+              onChange={setAssessmentPage}
+              noun="assessments"
+            />
+          </div>
+        )}
       </div>
 
       {selected && (

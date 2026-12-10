@@ -2,6 +2,8 @@
 
 import { useState, useEffect } from "react";
 import Pagination from "@/components/ui/Pagination";
+import SectionFilter from "@/components/ui/SectionFilter";
+import Select from "@/components/ui/Select";
 import { withClass } from "@/lib/activeClass";
 
 const API = process.env.NEXT_PUBLIC_API_BASE_URL;
@@ -259,6 +261,7 @@ export default function ReportsPage() {
   const [isLoading,       setIsLoading]       = useState(true);
   const [search,          setSearch]          = useState("");
   const [page,            setPage]            = useState(1);
+  const [section,         setSection]         = useState("");
   const [sortBy,          setSortBy]          = useState("rank");
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [classAiText,     setClassAiText]     = useState(null);
@@ -313,8 +316,22 @@ export default function ReportsPage() {
 
   const students = report?.students || [];
   const totalAssessments = report?.total_assessments || 0;
+  const sections = [...new Set(
+    students.map((student) => (student.section || "").trim()).filter(Boolean)
+  )].sort();
+  const sectionStudents = section
+    ? students.filter((student) => (student.section || "").trim() === section)
+    : students;
+  const rankedStudents = section
+    ? [...sectionStudents]
+      .sort((a, b) =>
+        (b.average_percent ?? 0) - (a.average_percent ?? 0) ||
+        a.roll_number.localeCompare(b.roll_number)
+      )
+      .map((student, index) => ({ ...student, rank: index + 1 }))
+    : sectionStudents;
 
-  const filtered = students
+  const filtered = rankedStudents
     .filter(s =>
       s.name.toLowerCase().includes(search.toLowerCase()) ||
       s.roll_number.toLowerCase().includes(search.toLowerCase())
@@ -325,7 +342,7 @@ export default function ReportsPage() {
       return (b.average_percent ?? 0) - (a.average_percent ?? 0);
     });
 
-  const top3 = [...students].sort((a, b) => a.rank - b.rank).slice(0, 3);
+  const top3 = [...rankedStudents].sort((a, b) => a.rank - b.rank).slice(0, 3);
 
   // Twelve rows a page, over the filtered and sorted list so the page follows
   // whichever order is on screen. The podium above stays put — it is a summary
@@ -333,9 +350,6 @@ export default function ReportsPage() {
   const totalPages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
   const safePage   = Math.min(page, totalPages);
   const visible    = filtered.slice((safePage - 1) * PER_PAGE, safePage * PER_PAGE);
-
-  // Searching or re-sorting rebuilds the list under the current page.
-  useEffect(() => { setPage(1); }, [search, sortBy]);
 
   const handleSelect = (s) => {
     setSelectedStudent(prev => prev?.student_id === s.student_id ? null : s);
@@ -441,7 +455,7 @@ export default function ReportsPage() {
               </svg>
               <input
                 value={search}
-                onChange={e => setSearch(e.target.value)}
+                onChange={e => { setSearch(e.target.value); setPage(1); }}
                 placeholder="Search student by name or roll…"
                 className="w-full pl-9 pr-4 py-2.5 text-sm rounded-xl focus:outline-none transition-all"
                 style={{ border: "1.5px solid #E2E8F0", background: "white", color: "#0F172A" }}
@@ -449,16 +463,23 @@ export default function ReportsPage() {
                 onBlur={e  => { e.target.style.border = "1.5px solid #E2E8F0"; e.target.style.boxShadow = "none"; }}
               />
             </div>
-            <select value={sortBy} onChange={e => setSortBy(e.target.value)}
-              className="px-4 py-2.5 text-sm rounded-xl focus:outline-none transition-all"
-              style={{ border: "1.5px solid #E2E8F0", background: "white", color: "#0F172A" }}
-              onFocus={e => e.target.style.border = "1.5px solid #6366F1"}
-              onBlur={e  => e.target.style.border = "1.5px solid #E2E8F0"}>
-              <option value="rank">Sort by Rank</option>
-              <option value="avg">Sort by Average</option>
-              <option value="name">Sort by Name</option>
-            </select>
+            <Select
+              value={sortBy}
+              onChange={(value) => { setSortBy(value); setPage(1); }}
+              options={[
+                { value: "rank", label: "Sort by Rank" },
+                { value: "avg", label: "Sort by Average" },
+                { value: "name", label: "Sort by Name" },
+              ]}
+              aria-label="Sort students"
+            />
           </div>
+
+          <SectionFilter
+            students={students}
+            value={section}
+            onChange={(next) => { setSection(next); setPage(1); }}
+          />
 
           {/* ── Full Table ──────────────────────────────── */}
           <div className="bg-white rounded-2xl overflow-hidden"
@@ -470,6 +491,7 @@ export default function ReportsPage() {
                     {[
                       { label: "Rank",        cls: "text-center w-12" },
                       { label: "Student",     cls: "text-left" },
+                      ...(sections.length > 1 ? [{ label: "Section", cls: "text-center" }] : []),
                       { label: "Assessed",    cls: "text-center" },
                       { label: "Avg Marks",   cls: "text-right" },
                       { label: "High",        cls: "text-right w-12" },
@@ -522,6 +544,12 @@ export default function ReportsPage() {
                             </div>
                           </div>
                         </td>
+
+                        {sections.length > 1 && (
+                          <td className="px-4 py-3 text-center text-xs font-semibold" style={{ color: "#7C3AED" }}>
+                            {s.section || "—"}
+                          </td>
+                        )}
 
                         <td className="px-4 py-3 text-center text-xs" style={{ color: "#94A3B8" }}>{s.total_assessed}</td>
                         <td className="px-4 py-3 text-right font-semibold" style={{ color: "#0F172A" }}>

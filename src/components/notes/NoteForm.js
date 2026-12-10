@@ -20,6 +20,7 @@ import { useNotes } from "@/context/NotesContext";
 import { useToast } from "@/components/ui/Toast";
 import Modal from "@/components/ui/Modal";
 import Button from "@/components/ui/Button";
+import Select from "@/components/ui/Select";
 
 // ─── perfect-freehand helpers ────────────────────────────────────────────────
 
@@ -396,23 +397,24 @@ export default function NoteForm({ isOpen, onClose, editNote = null, initialChap
           <label htmlFor="note-chapter" className="block text-sm font-medium text-text mb-1.5">
             Chapter <span className="text-danger">*</span>
           </label>
-          <select
+          <Select
             id="note-chapter"
             value={chapter}
-            onChange={(e) => { setChapter(e.target.value); clearErr("chapter"); }}
-            className={`w-full px-4 py-2.5 border rounded-lg text-sm text-text bg-white cursor-pointer
-              focus:outline-none focus:ring-2 transition-all duration-200
-              ${errors.chapter
-                ? "border-danger focus:ring-danger/30"
-                : "border-border focus:ring-primary/30 focus:border-primary"}`}
-          >
-            <option value="">Select a chapter...</option>
-            {chapters.map((ch) => {
-              const label = typeof ch === "string" ? ch : (ch.content_title ?? ch.chapter_name ?? String(ch.chapter_id));
-              const key   = typeof ch === "string" ? ch : ch.chapter_id;
-              return <option key={key} value={label}>{label}</option>;
-            })}
-          </select>
+            onChange={(value) => { setChapter(value); clearErr("chapter"); }}
+            className="w-full"
+            style={{
+              border: `1px solid ${errors.chapter ? "#EF4444" : "#E2E8F0"}`,
+              color: "#0F172A",
+              background: "white",
+            }}
+            placeholder="Select a chapter..."
+            options={[
+              ...chapters.map((ch) => {
+                const label = typeof ch === "string" ? ch : (ch.content_title ?? ch.chapter_name ?? String(ch.chapter_id));
+                return { value: label, label };
+              }),
+            ]}
+          />
           {errors.chapter && <p className="mt-1 text-xs text-danger">{errors.chapter}</p>}
         </div>
 

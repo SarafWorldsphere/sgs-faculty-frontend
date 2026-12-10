@@ -8,12 +8,10 @@
  * dropdown, and everything on the page follows it: roll, reports, assignments,
  * parent notifications.
  *
- * A native <select> on purpose: it is keyboard and screen-reader correct for
- * free, and it cannot be clipped by a parent's overflow the way a custom
- * dropdown panel can.
  */
 
 import { useAuth } from "@/context/AuthContext";
+import Select from "@/components/ui/Select";
 
 function label(option) {
   const sections = option.sections?.length ? ` – ${option.sections.join("/")}` : "";
@@ -28,24 +26,24 @@ export default function ClassSelector() {
   return (
     <label className="flex items-center gap-1.5">
       <span className="sr-only">Class</span>
-      <select
+      <Select
         value={activeClassId ?? ""}
-        onChange={(e) => switchClass(e.target.value)}
-        className="text-xs font-medium rounded-full px-2.5 py-1 cursor-pointer outline-none"
+        onChange={switchClass}
+        options={classes.map((option) => ({
+          value: option.class_id,
+          label: `${label(option)}${option.is_primary ? " ★" : ""}`,
+        }))}
+        className="text-xs font-medium rounded-full"
+        size="sm"
+        tone="pill"
         style={{
           background: "#EEF2FF",
           color: "#4F46E5",
           border: "1px solid #DDD6FE",
         }}
         title="Switch class"
-      >
-        {classes.map((option) => (
-          <option key={option.class_id} value={option.class_id}>
-            {label(option)}
-            {option.is_primary ? " ★" : ""}
-          </option>
-        ))}
-      </select>
+        aria-label="Switch class"
+      />
     </label>
   );
 }

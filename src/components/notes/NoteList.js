@@ -16,12 +16,17 @@ import { useNotes } from "@/context/NotesContext";
 import { useToast } from "@/components/ui/Toast";
 import NoteCard from "@/components/notes/NoteCard";
 import SearchBar from "@/components/ui/SearchBar";
+import Pagination from "@/components/ui/Pagination";
+import Select from "@/components/ui/Select";
+
+const PER_PAGE = 12;
 
 export default function NoteList({ onEditNote }) {
   const { notes, chapters, isLoading, removeNote } = useNotes();
   const toast = useToast();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedChapter, setSelectedChapter] = useState("");
+  const [page, setPage] = useState(1);
 
   const handleDelete = async (id) => {
     try {
@@ -80,27 +85,24 @@ export default function NoteList({ onEditNote }) {
           <SearchBar
             placeholder="Search notes by title, content, or chapter..."
             value={searchQuery}
-            onChange={setSearchQuery}
+            onChange={(value) => { setSearchQuery(value); setPage(1); }}
             id="notes-search"
           />
         </div>
-        <select
+        <Select
           value={selectedChapter}
-          onChange={(e) => setSelectedChapter(e.target.value)}
+          onChange={(value) => { setSelectedChapter(value); setPage(1); }}
           className="px-4 py-2.5 bg-white border border-border rounded-lg text-sm text-text focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all duration-200 cursor-pointer"
+          style={{ width: "100%", maxWidth: 320 }}
           id="notes-chapter-filter"
-        >
-          <option value="">All Chapters</option>
-          {chapters.map((chapter) => {
+          options={[
+            { value: "", label: "All Chapters" },
+            ...chapters.map((chapter) => {
             const label = typeof chapter === "string" ? chapter : (chapter.content_title ?? chapter.chapter_name ?? String(chapter.chapter_id));
-            const key   = typeof chapter === "string" ? chapter : chapter.chapter_id;
-            return (
-              <option key={key} value={label}>
-                {label}
-              </option>
-            );
-          })}
-        </select>
+            return { value: label, label };
+            }),
+          ]}
+        />
       </div>
 
       {/* Results count */}
@@ -114,6 +116,7 @@ export default function NoteList({ onEditNote }) {
               onClick={() => {
                 setSearchQuery("");
                 setSelectedChapter("");
+                setPage(1);
               }}
               className="ml-2 text-primary hover:text-secondary transition-colors text-xs font-medium cursor-pointer"
             >
@@ -126,7 +129,10 @@ export default function NoteList({ onEditNote }) {
       {/* Notes Grid or Empty State */}
       {filteredNotes.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 stagger-children">
-          {filteredNotes.map((note) => (
+          {filteredNotes
+            .slice((Math.min(page, Math.ceil(filteredNotes.length / PER_PAGE)) - 1) * PER_PAGE,
+              Math.min(page, Math.ceil(filteredNotes.length / PER_PAGE)) * PER_PAGE)
+            .map((note) => (
             <NoteCard
               key={note.id}
               note={note}
@@ -159,6 +165,16 @@ export default function NoteList({ onEditNote }) {
               : "Create your first note to get started!"}
           </p>
         </div>
+      )}
+      {filteredNotes.length > 0 && (
+        <Pagination
+          page={Math.min(page, Math.ceil(filteredNotes.length / PER_PAGE))}
+          totalPages={Math.max(1, Math.ceil(filteredNotes.length / PER_PAGE))}
+          total={filteredNotes.length}
+          perPage={PER_PAGE}
+          onChange={setPage}
+          noun="notes"
+        />
       )}
     </div>
   );
