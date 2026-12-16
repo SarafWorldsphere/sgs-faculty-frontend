@@ -91,7 +91,9 @@ export default function DailyMarkingPage() {
     const rows = data?.items ?? [];
     const pairs = [
       ...new Set(
-        rows.filter((r) => !r.plan_id && r.subject_id).map((r) => `${r.class_id}|${r.subject_id}`)
+        // Only unmarked periods. A saved period with no plan_id must keep it;
+        // giving it the plan's next topic would credit that topic on re-save.
+        rows.filter((r) => !r.plan_id && !r.status && r.subject_id).map((r) => `${r.class_id}|${r.subject_id}`)
       ),
     ];
     if (pairs.length === 0) return data;
@@ -113,7 +115,7 @@ export default function DailyMarkingPage() {
     return {
       ...data,
       items: rows.map((row) => {
-        if (row.plan_id) return row;
+        if (row.plan_id || row.status) return row;
         const hit = current[`${row.class_id}|${row.subject_id}`];
         return hit ? { ...row, plan_id: hit.plan_id, topic_name: hit.topic_name } : row;
       }),
@@ -174,6 +176,9 @@ export default function DailyMarkingPage() {
     const data = await fetchLessonPlanItems({
       classId: item.class_id,
       subjectId: item.subject_id,
+      // This chapter's sub-topics only, so ticking all of them means the
+      // chapter is taught — not every sub-topic in the subject.
+      planId: item.plan_id ?? undefined,
     });
     setChecklists((prev) => ({ ...prev, [item.period_no]: data }));
     // Pre-tick what is already recorded, so reopening a marked day shows what
@@ -181,7 +186,7 @@ export default function DailyMarkingPage() {
     setTicked((prev) => ({
       ...prev,
       [item.period_no]: prev[item.period_no]
-        ?? new Set([...data.subtopics, ...data.activities]
+        ?? new Set([...data.subtopics, ...data.activities, ...(data.extras ?? [])]
              .filter((i) => i.is_completed).map((i) => i.item_id)),
     }));
   }, [checklists]);
@@ -198,13 +203,27 @@ export default function DailyMarkingPage() {
     }
   };
 
+  /* Taught or partly follows the checklist (Visala): every sub-topic of the
+     chapter ticked is Taught, some ticked is Partly. Ticks already recorded
+     on earlier days count, so the last period of a chapter turns Taught when
+     its final sub-topic is ticked. With no ticks the teacher's own choice
+     stands — clearing a box should not silently unmark the period. */
+  const statusFromTicks = (periodNo, set) => {
+    const subtopics = checklists[periodNo]?.subtopics ?? [];
+    if (subtopics.length === 0) return null;
+    const done = subtopics.filter((s) => set.has(s.item_id)).length;
+    if (done === subtopics.length) return "taught";
+    if (done > 0) return "partly";
+    return null;
+  };
+
   const toggleItem = (periodNo, itemId) => {
     setSaved("");
-    setTicked((prev) => {
-      const set = new Set(prev[periodNo] ?? []);
-      set.has(itemId) ? set.delete(itemId) : set.add(itemId);
-      return { ...prev, [periodNo]: set };
-    });
+    const set = new Set(ticked[periodNo] ?? []);
+    set.has(itemId) ? set.delete(itemId) : set.add(itemId);
+    setTicked((prev) => ({ ...prev, [periodNo]: set }));
+    const derived = statusFromTicks(periodNo, set);
+    if (derived) setMarks((prev) => ({ ...prev, [periodNo]: derived }));
   };
 
   /* The percentage as it will be once this is saved.
@@ -267,7 +286,8 @@ export default function DailyMarkingPage() {
       const failures = [];
       for (const entry of entries) {
         const list = checklists[entry.period_no];
-        if (!list || (list.subtopics.length === 0 && list.activities.length === 0)) continue;
+        if (!list || (list.subtopics.length === 0 && list.activities.length === 0 &&
+                      (list.extras ?? []).length === 0)) continue;
         try {
           const res = await logLessonPlanItems({
             logDate: date,
@@ -433,9 +453,11 @@ export default function DailyMarkingPage() {
                 style={{ border: `1px solid ${chosen ? "rgba(16,185,129,0.25)" : "rgba(99,102,241,0.1)"}` }}>
 
                 <div className="flex items-start gap-3 mb-3">
-                  <span className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-xs font-bold"
+                  {/* The school's name for the slot ("7th Period"). period_no
+                      counts assembly and breaks, so P11 meant nothing. */}
+                  <span className="min-w-9 h-9 px-2 rounded-xl flex items-center justify-center shrink-0 text-xs font-bold whitespace-nowrap"
                     style={{ background: "#EEF2FF", color: "#6366F1" }}>
-                    P{item.period_no}
+                    {item.period_label || `P${item.period_no}`}
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold truncate" style={{ color: "#0F172A" }}>
@@ -493,7 +515,8 @@ export default function DailyMarkingPage() {
                 {(marks[item.period_no] === "taught" || marks[item.period_no] === "partly") &&
                  checklists[item.period_no] &&
                  (checklists[item.period_no].subtopics.length > 0 ||
-                  checklists[item.period_no].activities.length > 0) && (
+                  checklists[item.period_no].activities.length > 0 ||
+                  (checklists[item.period_no].extras ?? []).length > 0) && (
                   <div className="mt-3 pt-3" style={{ borderTop: "1px dashed #E2E8F0" }}>
 
                     {checklists[item.period_no].subtopics.length > 0 && (
@@ -504,10 +527,13 @@ export default function DailyMarkingPage() {
                           {livePercent(item.period_no) !== null && (
                             <span className="text-[11px] font-bold px-2 py-0.5 rounded-lg"
                               style={{ background: "#EEF2FF", color: "#4338CA" }}>
-                              {livePercent(item.period_no)}% of syllabus
+                              {livePercent(item.period_no)}% of {item.plan_id ? "chapter" : "syllabus"}
                             </span>
                           )}
                         </div>
+                        <p className="text-[10px] mb-2" style={{ color: "#94A3B8" }}>
+                          All sub-topics ticked marks the period Taught; some ticked marks it Partly.
+                        </p>
                         <div className="space-y-1.5 mb-3">
                           {checklists[item.period_no].subtopics.map((s) => {
                             const on = (ticked[item.period_no] ?? new Set()).has(s.item_id);
@@ -545,6 +571,32 @@ export default function DailyMarkingPage() {
                                   color: on ? "#6D28D9" : "#64748B",
                                 }}>
                                 {on ? "✓ " : ""}{a.item_text}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </>
+                    )}
+
+                    {/* Extra periods planned in the Lesson Planner. Ticked here
+                        only; they never decide Taught or Partly. */}
+                    {(checklists[item.period_no].extras ?? []).length > 0 && (
+                      <>
+                        <span className="text-[11px] font-bold uppercase tracking-wider block mt-3 mb-1.5"
+                          style={{ color: "#0F766E" }}>Extra periods done</span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {checklists[item.period_no].extras.map((x) => {
+                            const on = (ticked[item.period_no] ?? new Set()).has(x.item_id);
+                            return (
+                              <button key={x.item_id} type="button"
+                                onClick={() => toggleItem(item.period_no, x.item_id)}
+                                className="px-2.5 py-1 rounded-lg text-[12px] text-left"
+                                style={{
+                                  background: on ? "#F0FDFA" : "#F8FAFC",
+                                  border: `1px solid ${on ? "#99F6E4" : "#E2E8F0"}`,
+                                  color: on ? "#0F766E" : "#64748B",
+                                }}>
+                                {on ? "✓ " : ""}{x.item_text}
                               </button>
                             );
                           })}

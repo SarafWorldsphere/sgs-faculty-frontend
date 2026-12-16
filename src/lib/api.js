@@ -577,19 +577,23 @@ export async function fetchExamBlueprints() {
  * the subject, which is most of them today — the checklist is an addition to
  * marking, never a precondition for it.
  */
-export async function fetchLessonPlanItems({ classId, subjectId, periodNo } = {}) {
+export async function fetchLessonPlanItems({ classId, subjectId, periodNo, planId } = {}) {
   if (!classId || !subjectId) return { subtopics: [], activities: [], completion_percent: 0 };
   try {
     const qs = new URLSearchParams({ class_id: classId, subject_id: subjectId });
     if (periodNo != null) qs.set("period_no", periodNo);
+    // One chapter's checklist. The server falls back to the whole subject
+    // when no item is linked to this plan yet.
+    if (planId != null) qs.set("plan_id", planId);
     const data = await request(`/api/v1/lesson-plans/items?${qs.toString()}`);
     return {
       subtopics: data?.subtopics ?? [],
       activities: data?.activities ?? [],
+      extras: data?.extras ?? [],
       completion_percent: data?.completion_percent ?? 0,
     };
   } catch {
-    return { subtopics: [], activities: [], completion_percent: 0 };
+    return { subtopics: [], activities: [], extras: [], completion_percent: 0 };
   }
 }
 

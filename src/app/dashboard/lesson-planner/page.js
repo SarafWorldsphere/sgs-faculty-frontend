@@ -1,11 +1,15 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import DateField from "@/components/ui/DateField";
 import { todayISO } from "@/lib/dates";
 import ChapterPicker from "@/components/chapters/ChapterPicker";
 import CurrentTopicCard from "@/components/planner/CurrentTopicCard";
 import { fetchMyPlan } from "@/lib/plannerApi";
+
+// The kinds of extra period Visala listed. Planned per chapter here and
+// ticked off in Daily Marking.
+const EXTRA_TYPES = ["Workbook", "Homework", "Activity", "Review", "Exam"];
 
 /**
  * Match a chapter the teacher picked against a topic in the syllabus plan.
@@ -419,6 +423,7 @@ export default function LessonPlannerPage() {
   const [chapterName, setChapterName] = useState("");
   const [topic,       setTopic]       = useState("");
   const [periods,     setPeriods]     = useState(2);
+  const [extras,      setExtras]      = useState({});   // { Workbook: 2, Exam: 1 }
   const [dateFrom,    setDateFrom]    = useState("");
   const [dateTo,      setDateTo]      = useState("");
   const [objectives,  setObjectives]  = useState([""]);
@@ -439,7 +444,67 @@ export default function LessonPlannerPage() {
      board's syllabus does not list. The completion date and the period count
      then stay exactly as editable as they were before. */
   const [plannedTopic, setPlannedTopic] = useState(null);
+  /* True once the planner has answered for this class, subject and chapter.
+     Keeps "not in the syllabus plan" from showing when the planner is only
+     unreachable — no answer is not the same as no match. */
+  const [planCheckedFor, setPlanCheckedFor] = useState("");
+  const planKey = `${scope.classId}|${scope.subjectId}|${chapterName}`;
+  const planChecked = planCheckedFor === planKey;
   const rightRef = useRef(null);
+
+  /* The syllabus plan for the chosen class and subject, used to keep the
+     chapter list to this month's topics. Visala's rule: a teacher plans what
+     the school has scheduled for now, not any chapter in the book.
+     { key, items } so a slow answer for a previous subject is ignored. */
+  const [subjectPlan, setSubjectPlan] = useState(null);
+  const scopeKey = `${scope.classId}|${scope.subjectId}`;
+  useEffect(() => {
+    let cancelled = false;
+    // No reset needed when the scope clears: the memo below ignores a plan
+    // whose key is not the current class and subject.
+    if (!scope.classId || !scope.subjectId) return;
+    fetchMyPlan({ classId: scope.classId, subjectId: scope.subjectId })
+      .then((data) => {
+        if (cancelled) return;
+        const items = data?.items || data?.plans || (Array.isArray(data) ? data : []);
+        setSubjectPlan({ key: scopeKey, items });
+      })
+      .catch(() => { if (!cancelled) setSubjectPlan(null); });
+    return () => { cancelled = true; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scope.classId, scope.subjectId]);
+
+  /* Which chapters may be planned today: topics scheduled for this month or
+     next (a teacher who finishes early can start the next month — pending
+     Visala's confirmation), plus any earlier topic not yet fully taught, so a
+     class that is behind can still catch up. null = no filter. */
+  const { allowedChapterIds, chapterHint } = useMemo(() => {
+    const none = { allowedChapterIds: null, chapterHint: "" };
+    if (!subjectPlan || subjectPlan.key !== scopeKey) return none;
+    const rows = subjectPlan.items.filter((p) => p.is_active !== false && p.chapter_id);
+    if (!rows.length) return none;
+    const today = todayISO();
+    const monthStart = `${today.slice(0, 8)}01`;
+    const y = Number(today.slice(0, 4));
+    const m = Number(today.slice(5, 7));          // 1-12
+    const end = new Date(Date.UTC(y, m + 1, 0));  // last day of next month
+    const windowEnd = end.toISOString().slice(0, 10);
+    const ids = new Set();
+    rows.forEach((p) => {
+      const start = p.target_start_date || p.target_end_date;
+      const finish = p.target_end_date || p.target_start_date;
+      if (!start) return;
+      const inWindow = start <= windowEnd && finish >= monthStart;
+      const overdue = finish < monthStart && p.progress !== "done";
+      if (inWindow || overdue) ids.add(Number(p.chapter_id));
+    });
+    const monthName = (iso) =>
+      new Date(`${iso}T00:00:00`).toLocaleString("en-IN", { month: "short" });
+    return {
+      allowedChapterIds: ids,
+      chapterHint: `Showing ${ids.size} chapter${ids.size === 1 ? "" : "s"} from the syllabus plan for ${monthName(monthStart)}–${monthName(windowEnd)} (and any unfinished earlier ones).`,
+    };
+  }, [subjectPlan, scopeKey]);
 
   const headers = { Authorization: `Bearer ${getToken()}`, "Content-Type": "application/json" };
 
@@ -474,14 +539,18 @@ export default function LessonPlannerPage() {
         if (cancelled) return;
         const items = data?.items || data?.plans || (Array.isArray(data) ? data : []);
         const wanted = topicKey(chapterName);
-        const match = items.find(
-          (p) => p.is_active !== false && topicKey(p.topic_name) === wanted
-        );
+        // chapter_id first: the seeded plan carries the exact chapter, and a
+        // name can differ by a character. The name stays as the fallback for
+        // board topics that were never matched to a chapter.
+        const match =
+          items.find((p) => p.is_active !== false && chapter && String(p.chapter_id) === String(chapter)) ||
+          items.find((p) => p.is_active !== false && topicKey(p.topic_name) === wanted);
         setPlannedTopic(match || null);
+        setPlanCheckedFor(`${scope.classId}|${scope.subjectId}|${chapterName}`);
       })
       .catch(() => { if (!cancelled) setPlannedTopic(null); });
     return () => { cancelled = true; };
-  }, [scope.classId, scope.subjectId, chapterName]);
+  }, [scope.classId, scope.subjectId, chapterName, chapter]);
 
   /* Applied in its own effect rather than inside the fetch above, so a
      teacher who clears the chapter gets their own date back instead of
@@ -544,6 +613,10 @@ export default function LessonPlannerPage() {
     }
   };
 
+  const extraList = EXTRA_TYPES
+    .filter((type) => (extras[type] || 0) > 0)
+    .map((type) => ({ type, periods: extras[type] }));
+
   const handleSave = async () => {
     if (!plan || saving || saved) return;
     setSaving(true);
@@ -557,7 +630,9 @@ export default function LessonPlannerPage() {
         // syllabus_plan row; null when the teacher typed a chapter the plan
         // does not list, and the server accepts that.
         body: JSON.stringify({
-          plan,
+          // Extra periods travel inside the plan; the server turns each into
+          // a tick-box for Daily Marking. Left out when none were chosen.
+          plan: extraList.length ? { ...plan, extra_periods: extraList } : plan,
           classId: scope.classId,
           subjectId: scope.subjectId,
           planId: plannedTopic?.plan_id ?? null,
@@ -720,7 +795,10 @@ export default function LessonPlannerPage() {
 
             <div>
               <label className="block text-xs font-semibold mb-1.5" style={{ color: "#475569" }}>Class / Subject / Chapter *</label>
-              <ChapterPicker onChapterChange={(id, name, scope) => {
+              <ChapterPicker
+                allowedChapterIds={allowedChapterIds}
+                chapterHint={chapterHint}
+                onChapterChange={(id, name, scope) => {
                 setChapter(id ? String(id) : "");
                 setChapterName(name);
                 // Recorded with the plan so colleagues teaching the same
@@ -728,6 +806,33 @@ export default function LessonPlannerPage() {
                 // saves unscoped and stays private to its author.
                 setScope(scope || { classId: null, subjectId: null });
               }} />
+
+              {/* Where the class stands on the chosen chapter.
+
+                  The teacher can plan any chapter, not only the next one. This
+                  says whether it is done, under way or not started, and warns
+                  when it is not in the syllabus plan at all — Daily Marking
+                  can then only record it as "not in the syllabus", and it
+                  will not count toward coverage. */}
+              {plannedTopic?.progress && (
+                <p className="text-[11px] mt-1.5" style={{
+                  color: plannedTopic.progress === "done" ? "#047857"
+                       : plannedTopic.progress === "in_progress" ? "#B45309" : "#64748B",
+                }}>
+                  {plannedTopic.progress === "done"
+                    ? `✅ Already taught (${plannedTopic.taught_periods} period${plannedTopic.taught_periods === 1 ? "" : "s"}) — this will be a revision.`
+                    : plannedTopic.progress === "in_progress"
+                      ? `🟡 In progress — ${plannedTopic.taught_periods} taught${plannedTopic.partly_periods ? `, ${plannedTopic.partly_periods} partly` : ""}${plannedTopic.planned_periods ? ` of ${plannedTopic.planned_periods} planned` : ""}.`
+                      : "⬜ Not started yet."}
+                </p>
+              )}
+              {planChecked && !plannedTopic && chapterName && (
+                <p className="text-[11px] mt-1.5" style={{ color: "#B45309" }}>
+                  This chapter is not in the syllabus plan for this class and subject. In Daily
+                  Marking it can only be recorded as a revision / extra class, and it will not
+                  count toward syllabus coverage.
+                </p>
+              )}
             </div>
 
             {/* Topic */}
@@ -767,6 +872,34 @@ export default function LessonPlannerPage() {
                 className="w-full accent-indigo-500 cursor-pointer" />
               <div className="flex justify-between text-[10px] mt-1" style={{ color: "#94A3B8" }}>
                 <span>1</span><span>4</span><span>8</span>
+              </div>
+            </div>
+
+            {/* Extra periods — planned here, only ticked in Daily Marking
+                (Visala). Each becomes a tick-box on that chapter's checklist;
+                none of them count toward "taught". */}
+            <div>
+              <label className="block text-xs font-semibold mb-1.5" style={{ color: "#475569" }}>
+                Extra periods <span style={{ color: "#94A3B8", fontWeight: 400 }}>(optional)</span>
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {EXTRA_TYPES.map((type) => (
+                  <div key={type} className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl"
+                    style={{ border: "1.5px solid #E2E8F0" }}>
+                    <span className="text-xs" style={{ color: "#0F172A" }}>{type}</span>
+                    <div className="flex items-center gap-1.5">
+                      <button type="button" aria-label={`Fewer ${type} periods`}
+                        onClick={() => setExtras((x) => ({ ...x, [type]: Math.max(0, (x[type] || 0) - 1) }))}
+                        className="w-6 h-6 rounded-md text-sm font-bold cursor-pointer"
+                        style={{ background: "#F1F5F9", color: "#475569" }}>−</button>
+                      <span className="w-4 text-center text-xs font-bold" style={{ color: "#6366F1" }}>{extras[type] || 0}</span>
+                      <button type="button" aria-label={`More ${type} periods`}
+                        onClick={() => setExtras((x) => ({ ...x, [type]: Math.min(10, (x[type] || 0) + 1) }))}
+                        className="w-6 h-6 rounded-md text-sm font-bold cursor-pointer"
+                        style={{ background: "#EEF2FF", color: "#6366F1" }}>+</button>
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
 
