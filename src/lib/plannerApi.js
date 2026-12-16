@@ -122,6 +122,21 @@ export function saveDay(logDate, entries) {
   });
 }
 
+/**
+ * Ask the headmaster to reopen a period marked on an earlier day.
+ * An approval opens that one period for 24 hours.
+ */
+export function requestCorrection({ classId, logDate, periodNo, reason }) {
+  return request("/marking-corrections", {
+    method: "POST",
+    body: JSON.stringify({ class_id: classId, log_date: logDate, period_no: periodNo, reason }),
+  });
+}
+
+export function fetchMyCorrections() {
+  return request("/marking-corrections/mine");
+}
+
 export function fetchTeachingHistory({ from, to, classId } = {}) {
   // start/end, not from/to — same silent mismatch as fetchToday above. The
   // caller's own names are left alone; only the wire names change.

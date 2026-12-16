@@ -302,8 +302,13 @@ export async function fetchSubjects(classId) {
 }
 
 /** GET /api/v1/chapters?subject_id= */
-export async function fetchChaptersBySubject(subjectId) {
-  const data = await request(`/api/v1/chapters?subject_id=${subjectId}`);
+export async function fetchChaptersBySubject(subjectId, classId = null) {
+  // Without class_id the API scopes to the teacher's primary class, so a
+  // subject in her second section (6th B Social for a 6th A teacher) came back
+  // as "subject_not_assigned_to_teacher". Send the class the picker chose.
+  const qs = new URLSearchParams({ subject_id: subjectId });
+  if (classId) qs.set("class_id", classId);
+  const data = await request(`/api/v1/chapters?${qs}`);
   return data.chapters;
 }
 
@@ -577,7 +582,7 @@ export async function fetchExamBlueprints() {
  * the subject, which is most of them today — the checklist is an addition to
  * marking, never a precondition for it.
  */
-export async function fetchLessonPlanItems({ classId, subjectId, periodNo, planId } = {}) {
+export async function fetchLessonPlanItems({ classId, subjectId, periodNo, planId, logDate, logPeriod } = {}) {
   if (!classId || !subjectId) return { subtopics: [], activities: [], completion_percent: 0 };
   try {
     const qs = new URLSearchParams({ class_id: classId, subject_id: subjectId });
@@ -585,6 +590,9 @@ export async function fetchLessonPlanItems({ classId, subjectId, periodNo, planI
     // One chapter's checklist. The server falls back to the whole subject
     // when no item is linked to this plan yet.
     if (planId != null) qs.set("plan_id", planId);
+    // The period being marked, so the server can tell today's ticks from earlier days'.
+    if (logDate) qs.set("log_date", logDate);
+    if (logPeriod != null) qs.set("log_period", logPeriod);
     const data = await request(`/api/v1/lesson-plans/items?${qs.toString()}`);
     return {
       subtopics: data?.subtopics ?? [],
