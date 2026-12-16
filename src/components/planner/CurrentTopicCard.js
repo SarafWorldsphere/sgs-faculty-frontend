@@ -20,34 +20,47 @@ import { useEffect, useState } from "react";
 import { fetchCurrentLesson, fetchToday } from "@/lib/plannerApi";
 import { getActiveClass } from "@/lib/activeClass";
 
-export default function CurrentTopicCard({ onUse }) {
+export default function CurrentTopicCard({ onUse, classId = null, subjectId = null }) {
   const [topic, setTopic]   = useState(null);
   const [used, setUsed]     = useState(false);
   const [hidden, setHidden] = useState(false);
 
+  /* Which class and subject to show.
+
+     Once the teacher has picked a class and subject below, the card follows
+     that pick — a teacher with 6th B Maths and 6th B Social sees the topic of
+     whichever she chose, on any day, timetable or not. Before she picks, it
+     falls back to today's first period in the header's class, which is what
+     it always did. */
   useEffect(() => {
     let alive = true;
     (async () => {
       try {
-        const today = await fetchToday();
-        const periods = today?.items ?? [];
-        if (periods.length === 0) return;
-
-        // Prefer the class selected in the header, when she takes several.
-        const activeClass = getActiveClass();
-        const slot =
-          periods.find((p) => activeClass && p.class_id === activeClass) || periods[0];
-        if (!slot?.subject_id) return;
-
-        const current = await fetchCurrentLesson(slot.class_id, slot.subject_id);
-        if (alive && current?.topic_name) setTopic(current);
+        let cls = classId;
+        let subj = subjectId;
+        if (!cls || !subj) {
+          const today = await fetchToday();
+          const periods = today?.items ?? [];
+          if (periods.length === 0) { if (alive) setTopic(null); return; }
+          // Prefer the class selected in the header, when she takes several.
+          const activeClass = getActiveClass();
+          const slot =
+            periods.find((p) => activeClass && p.class_id === activeClass) || periods[0];
+          if (!slot?.subject_id) { if (alive) setTopic(null); return; }
+          cls = slot.class_id;
+          subj = slot.subject_id;
+        }
+        const current = await fetchCurrentLesson(cls, subj);
+        if (alive) setTopic(current?.topic_name ? current : null);
       } catch {
-        // No plan, no timetable, or the planner is unreachable. The card simply
-        // does not appear and the chapter picker below works as it always did.
+        // No plan, no timetable, or the planner is unreachable (404 also means
+        // the subject is fully taught). The card simply does not appear and
+        // the chapter picker below works as it always did.
+        if (alive) setTopic(null);
       }
     })();
     return () => { alive = false; };
-  }, []);
+  }, [classId, subjectId]);
 
   if (!topic || hidden) return null;
 
@@ -69,7 +82,7 @@ export default function CurrentTopicCard({ onUse }) {
           </p>
           <p className="text-xs mt-0.5" style={{ color: "#64748B" }}>
             {topic.planned_periods ? `${topic.planned_periods} periods planned` : "No period estimate"}
-            {!topic.plan?.chapter_id && " · chapter not matched yet, pick it below"}
+            {!(topic.chapter_id ?? topic.plan?.chapter_id) && " · chapter not matched yet, pick it below"}
           </p>
         </div>
         <div className="flex flex-col gap-1.5 shrink-0">
@@ -78,7 +91,12 @@ export default function CurrentTopicCard({ onUse }) {
               onUse({
                 topicName: topic.topic_name,
                 periods: topic.planned_periods || undefined,
-                chapterId: topic.plan?.chapter_id ?? null,
+                // Top-level chapter_id from the planner; plan.chapter_id was
+                // never set there, which is why the card always said "not
+                // matched". Class and subject let the picker fill itself.
+                chapterId: topic.chapter_id ?? topic.plan?.chapter_id ?? null,
+                classId: topic.class_id ?? null,
+                subjectId: topic.subject_id ?? null,
               });
               setUsed(true);
             }}

@@ -141,7 +141,7 @@ export default function StudyMaterial() {
     setChapters([]); setChapterId("");
     setFiles([]);
     if (!subjectId) return;
-    fetchChaptersBySubject(subjectId)
+    fetchChaptersBySubject(subjectId, classId)
       .then(d => {
         const list = Array.isArray(d) ? d : [];
         setChapters(list);

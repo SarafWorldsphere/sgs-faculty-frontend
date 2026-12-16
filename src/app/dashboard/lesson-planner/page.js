@@ -424,6 +424,7 @@ export default function LessonPlannerPage() {
   const [topic,       setTopic]       = useState("");
   const [periods,     setPeriods]     = useState(2);
   const [extras,      setExtras]      = useState({});   // { Workbook: 2, Exam: 1 }
+  const [pickerPreset,setPickerPreset]= useState(null); // set by "Use this"
   const [dateFrom,    setDateFrom]    = useState("");
   const [dateTo,      setDateTo]      = useState("");
   const [objectives,  setObjectives]  = useState([""]);
@@ -613,6 +614,10 @@ export default function LessonPlannerPage() {
     }
   };
 
+  // At least 8, and never below the syllabus allotment or the current value.
+  // 40 matches the server's ceiling on periods in one plan (MAX_PERIODS).
+  const periodMax = Math.min(40, Math.max(8, periods, plannedTopic?.planned_periods || 0));
+
   const extraList = EXTRA_TYPES
     .filter((type) => (extras[type] || 0) > 0)
     .map((type) => ({ type, periods: extras[type] }));
@@ -786,16 +791,28 @@ export default function LessonPlannerPage() {
 
             {/* Class / Subject / Chapter */}
             <CurrentTopicCard
-              onUse={({ topicName, periods: plannedPeriods, chapterId }) => {
+              // Remount per class + subject so "Filled ✓" and "Not today"
+              // reset when the teacher switches subject.
+              key={`${scope.classId}|${scope.subjectId}`}
+              classId={scope.classId}
+              subjectId={scope.subjectId}
+              onUse={({ topicName, periods: plannedPeriods, chapterId, classId, subjectId }) => {
                 setTopic(topicName);
                 if (plannedPeriods) setPeriods(plannedPeriods);
-                if (chapterId) { setChapter(String(chapterId)); setChapterName(topicName); }
+                if (chapterId && classId && subjectId) {
+                  // Let the picker select all three boxes; its onChapterChange
+                  // then sets chapter, name and scope exactly as a manual pick.
+                  setPickerPreset({ classId, subjectId, chapterId });
+                } else if (chapterId) {
+                  setChapter(String(chapterId)); setChapterName(topicName);
+                }
               }}
             />
 
             <div>
               <label className="block text-xs font-semibold mb-1.5" style={{ color: "#475569" }}>Class / Subject / Chapter *</label>
               <ChapterPicker
+                preset={pickerPreset}
                 allowedChapterIds={allowedChapterIds}
                 chapterHint={chapterHint}
                 onChapterChange={(id, name, scope) => {
@@ -867,11 +884,14 @@ export default function LessonPlannerPage() {
                   {plannedTopic.planned_periods === 1 ? "" : "s"} for this topic.
                 </p>
               ) : null}
-              <input type="range" min={1} max={8} step={1} value={periods}
+              {/* The top grows with the syllabus allotment. It was fixed at 8,
+                  so a 17-period chapter showed 17 above a slider stuck at 8,
+                  and moving it at all dropped the plan to 8 periods. */}
+              <input type="range" min={1} max={periodMax} step={1} value={periods}
                 onChange={e => setPeriods(Number(e.target.value))}
                 className="w-full accent-indigo-500 cursor-pointer" />
               <div className="flex justify-between text-[10px] mt-1" style={{ color: "#94A3B8" }}>
-                <span>1</span><span>4</span><span>8</span>
+                <span>1</span><span>{Math.round(periodMax / 2)}</span><span>{periodMax}</span>
               </div>
             </div>
 
@@ -913,17 +933,26 @@ export default function LessonPlannerPage() {
               </div>
               <div>
                 <label className="text-xs font-semibold block mb-1.5" style={{ color: "#475569" }}>Expected completion</label>
+                {/* Pre-filled with the syllabus target but editable: the
+                    teacher owns her estimate. Moving it past the target is
+                    allowed and flagged, so the HM still sees the syllabus
+                    deadline on the coverage screens. */}
                 <DateField min={dateFrom || todayISO()} value={dateTo} onChange={setDateTo}
-                  disabled={deadlineLocked}
                   aria-label="Expected completion" style={{ borderRadius: 8, height: 38 }} />
-                {/* Says where the date came from. A disabled field with no
-                    explanation reads as broken; naming the block makes it
-                    obviously deliberate and checkable. */}
                 {deadlineLocked && (
-                  <p className="text-[11px] mt-1" style={{ color: "#6366F1" }}>
-                    Locked to the syllabus target date
-                    {plannedTopic?.block_name ? ` (${plannedTopic.block_name})` : ""}.
-                  </p>
+                  dateTo && dateTo > plannedTopic.target_end_date ? (
+                    <p className="text-[11px] mt-1" style={{ color: "#B45309" }}>
+                      After the syllabus target (
+                      {new Date(`${plannedTopic.target_end_date}T00:00:00`)
+                        .toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+                      ). The HM will see this chapter as running late.
+                    </p>
+                  ) : (
+                    <p className="text-[11px] mt-1" style={{ color: "#6366F1" }}>
+                      Syllabus target date
+                      {plannedTopic?.block_name ? ` (${plannedTopic.block_name})` : ""}. You can change it.
+                    </p>
+                  )
                 )}
                 {/* The syllabus wanted this finished already. Worth saying —
                     it is the one fact a teacher planning a late topic needs —

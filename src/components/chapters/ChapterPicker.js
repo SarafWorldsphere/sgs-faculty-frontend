@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fetchClasses, fetchSubjects, fetchChaptersBySubject } from "@/lib/api";
 import Select from "@/components/ui/Select";
 
@@ -54,13 +54,36 @@ function PickerControl({ label, options, value, onChange, disabled, placeholder,
  * under — the picker already tracks both to build its own dropdowns, and a
  * caller saving the result needs them to record what the work is for.
  */
-export default function ChapterPicker({ onChapterChange, allowedChapterIds = null, chapterHint = "" }) {
+export default function ChapterPicker({ onChapterChange, allowedChapterIds = null, chapterHint = "", preset = null }) {
   const [classes,   setClasses]   = useState([]);
   const [subjects,  setSubjects]  = useState([]);
   const [chapters,  setChapters]  = useState([]);
   const [classId,   setClassId]   = useState("");
   const [subjectId, setSubjectId] = useState("");
   const [chapterId, setChapterId] = useState("");
+
+  /* A class/subject/chapter to select from outside — "Use this" on the
+     current-topic card. The three boxes cascade (each load clears the next),
+     so the wanted values are held here and applied as each list arrives. */
+  const pending = useRef(null);
+  useEffect(() => {
+    if (!preset?.classId || !preset?.subjectId || !preset?.chapterId) return;
+    pending.current = {
+      classId: String(preset.classId),
+      subjectId: String(preset.subjectId),
+      chapterId: String(preset.chapterId),
+    };
+    const want = pending.current;
+    if (want.classId !== classId) {
+      setClassId(want.classId);                 // subjects load → applies the rest
+    } else if (want.subjectId !== subjectId) {
+      setSubjectId(want.subjectId);             // chapters load → applies the chapter
+    } else {
+      setChapterId(want.chapterId);
+      pending.current = null;
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preset]);
 
   useEffect(() => {
     fetchClasses()
@@ -80,7 +103,9 @@ export default function ChapterPicker({ onChapterChange, allowedChapterIds = nul
       .then(list => {
         const arr = Array.isArray(list) ? list : [];
         setSubjects(arr);
-        if (arr.length === 1) setSubjectId(String(arr[0].subject_id));
+        const want = pending.current;
+        if (want && want.classId === classId) setSubjectId(want.subjectId);
+        else if (arr.length === 1) setSubjectId(String(arr[0].subject_id));
       })
       .catch(() => {});
   }, [classId]);
@@ -88,11 +113,15 @@ export default function ChapterPicker({ onChapterChange, allowedChapterIds = nul
   useEffect(() => {
     setChapters([]); setChapterId("");
     if (!subjectId) return;
-    fetchChaptersBySubject(subjectId)
+    fetchChaptersBySubject(subjectId, classId)
       .then(list => {
         const arr = Array.isArray(list) ? list : [];
         setChapters(arr);
-        if (arr.length === 1) setChapterId(String(arr[0].chapter_id));
+        const want = pending.current;
+        if (want && want.subjectId === subjectId) {
+          setChapterId(want.chapterId);
+          pending.current = null;
+        } else if (arr.length === 1) setChapterId(String(arr[0].chapter_id));
       })
       .catch(() => {});
   }, [subjectId]);

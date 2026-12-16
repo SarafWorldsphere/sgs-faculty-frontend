@@ -121,7 +121,7 @@ export default function SyllabusPicker({ onChange, chaptersOptional = false }) {
     let alive = true;
 
     (async () => {
-      const list = await fetchChaptersBySubject(subjectId).catch(() => []);
+      const list = await fetchChaptersBySubject(subjectId, classId).catch(() => []);
       const all = Array.isArray(list) ? list : [];
       if (!alive) return;
 
