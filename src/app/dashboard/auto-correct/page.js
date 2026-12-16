@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useRef } from "react";
 import Select from "@/components/ui/Select";
+import ClassCorrection from "@/components/autocorrect/ClassCorrection";
+import { useAuth } from "@/context/AuthContext";
 
 // ?? and not ||: an empty value means "same origin as this app", which is
 // what a deployment behind nginx wants. || would read it as missing and send
@@ -39,6 +41,16 @@ function getGrade(pct) {
 }
 
 export default function AutoCorrectPage() {
+  /* The class chosen in the header. Every class-scoped call carries it;
+     without it the backend falls back to the teacher's primary class, so a
+     teacher working in 6th B saw 6th A's subjects and students, and a save
+     landed on 6th A. */
+  const { activeClassId } = useAuth();
+  const withClass = (url) =>
+    activeClassId ? `${url}${url.includes("?") ? "&" : "?"}class_id=${activeClassId}` : url;
+  // The scheduled exam (PT-1, PT-2...) when the test type is Exam.
+  const [exams,  setExams]  = useState([]);
+  const [examId, setExamId] = useState("");
   const [step,          setStep]          = useState(1); // 1=setup, 2=answers, 3=results
   /* Subject and chapter are held as ids, not names.
      The chapter select used to carry the chapter *title* as its value, and
@@ -89,6 +101,8 @@ export default function AutoCorrectPage() {
   // Authoritative for the save path: avoids a stale read when two students
   // are saved in quick succession. `hasAssessment` mirrors it for rendering.
   const assessmentId = useRef(null);
+  // The class that test row belongs to. A row from another class is never reused.
+  const assessmentClass = useRef(null);
   const [hasAssessment, setHasAssessment] = useState(false);
 
   const handleUploadPdf = async (e) => {
@@ -285,18 +299,41 @@ export default function AutoCorrectPage() {
     }
   };
 
-  // Load real students + chapters from the API (no mock data)
+  // Load the selected class's students + chapters, again whenever the header class changes.
   useEffect(() => {
     const token = getToken();
     const headers = token ? { Authorization: `Bearer ${token}` } : {};
-    fetch(`${API}/api/v1/students`, { headers })
+    const scoped = (url) =>
+      activeClassId ? `${url}?class_id=${activeClassId}` : url;
+    let live = true;
+    fetch(scoped(`${API}/api/v1/students`), { headers })
       .then(r => r.ok ? r.json() : Promise.reject())
-      .then(d => setStudents(d.students || []))
-      .catch(() => setStudents([]));
-    fetch(`${API}/api/v1/chapters`, { headers })
+      .then(d => { if (live) setStudents(d.students || []); })
+      .catch(() => { if (live) setStudents([]); });
+    fetch(scoped(`${API}/api/v1/chapters`), { headers })
       .then(r => r.ok ? r.json() : Promise.reject())
-      .then(d => setTopics(d.chapters || []))
-      .catch(() => setTopics([]));
+      .then(d => { if (live) setTopics(d.chapters || []); })
+      .catch(() => { if (live) setTopics([]); });
+    return () => { live = false; };
+  }, [activeClassId]);
+
+  // A different class means a different subject list, roll and test row.
+  const [seenClass, setSeenClass] = useState(activeClassId);
+  if (seenClass !== activeClassId) {
+    setSeenClass(activeClassId);
+    setSelectedSubject("");
+    setSelectedChapter("");
+    setSelectedStudent("");
+    setHasAssessment(false);
+    setSavedFor([]);
+  }
+
+  useEffect(() => {
+    const token = getToken();
+    fetch(`${API}/api/v1/assessments/exams`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+      .then(r => r.ok ? r.json() : Promise.reject())
+      .then(d => setExams(d.exams || []))
+      .catch(() => setExams([]));
   }, []);
 
   const totalMarks = questions.reduce((s, q) => s + q.maxMarks, 0);
@@ -346,6 +383,8 @@ export default function AutoCorrectPage() {
   // the first save. Every paper after it joins that same assessment, so
   // changing them halfway through would silently not apply.
   const setupLocked = hasAssessment;
+  // An exam paper must say which exam, or it cannot be filed under it.
+  const examMissing = testType === "exam" && exams.length > 0 && !examId;
 
   /**
    * Keep the result.
@@ -363,7 +402,7 @@ export default function AutoCorrectPage() {
     setSaveError("");
     try {
       const token = getToken();
-      const res = await fetch(`${API}/api/v1/corrections/save`, {
+      const res = await fetch(withClass(`${API}/api/v1/corrections/save`), {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({
@@ -379,12 +418,14 @@ export default function AutoCorrectPage() {
           student_id: Number(selectedStudent),
           marks_obtained: results.total,
           max_marks: results.max,
-          assessment_id: assessmentId.current,
+          assessment_id: assessmentClass.current === activeClassId ? assessmentId.current : null,
+          exam_id: testType === "exam" && examId ? Number(examId) : null,
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.detail || `Error ${res.status}`);
       assessmentId.current = data.assessment_id;
+      assessmentClass.current = activeClassId;
       setHasAssessment(Boolean(data.assessment_id));
       setSavedFor(prev => [...prev, String(selectedStudent)]);
     } catch (err) {
@@ -606,6 +647,22 @@ export default function AutoCorrectPage() {
             </p>
           </div>
 
+          {testType === "exam" && (
+            <div>
+              <label className="text-xs font-semibold block mb-2" style={{ color: "#64748B" }}>Which exam?</label>
+              <Select value={examId} onChange={setExamId} disabled={setupLocked}
+                options={exams}
+                getId={e => e.exam_id}
+                getLabel={e => e.exam_name || `Exam ${e.exam_id}`}
+                placeholder={exams.length ? "-- Select exam --" : "No exams set up for this year"}
+                aria-label="Exam"
+                style={{ borderRadius: 12, border: "1px solid #E2E8F0", background: "#F8FAFC" }} />
+              <p className="text-xs mt-1.5" style={{ color: "#94A3B8" }}>
+                The marks are filed under this exam. If this exam already has a test for this class and subject, they are added to it.
+              </p>
+            </div>
+          )}
+
           <div>
             <label className="text-xs font-semibold block mb-2" style={{ color: "#64748B" }}>Correct for</label>
             <div className="flex gap-3">
@@ -675,6 +732,15 @@ export default function AutoCorrectPage() {
             </div>
           )}
 
+          {studentMode === "class" ? (
+            <ClassCorrection
+              api={API} getToken={getToken} withClass={withClass}
+              students={students} questions={questions} totalMarks={totalMarks} paperFile={paperFile}
+              subjectName={subjectName} classLevel={classLevel} chapterName={chapterName}
+              testType={testType} testTypeLabel={testTypeLabel} examId={testType === "exam" ? examId : ""}
+              scanMode={scanMode} needsSubject={needsSubject} examMissing={examMissing} />
+          ) : (
+          <>
           {/* Answer sheet — optional. Without it the teacher types the answers
               in, exactly as before; with it the scanner transcribes them and
               she corrects what it got wrong. */}
@@ -742,6 +808,8 @@ export default function AutoCorrectPage() {
             style={{ background: "linear-gradient(135deg,#6366F1,#8B5CF6)" }}>
             Start Entering Answers →
           </button>
+          </>
+          )}
         </div>
       )}
 
