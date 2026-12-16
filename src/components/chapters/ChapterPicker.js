@@ -54,7 +54,7 @@ function PickerControl({ label, options, value, onChange, disabled, placeholder,
  * under — the picker already tracks both to build its own dropdowns, and a
  * caller saving the result needs them to record what the work is for.
  */
-export default function ChapterPicker({ onChapterChange }) {
+export default function ChapterPicker({ onChapterChange, allowedChapterIds = null, chapterHint = "" }) {
   const [classes,   setClasses]   = useState([]);
   const [subjects,  setSubjects]  = useState([]);
   const [chapters,  setChapters]  = useState([]);
@@ -109,6 +109,14 @@ export default function ChapterPicker({ onChapterChange }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chapterId, classId, subjectId]);
 
+  /* allowedChapterIds narrows the list to the chapters the syllabus plan has
+     for this month (the caller decides the window). null means no filter —
+     no plan for this class and subject, or the planner did not answer — so
+     the picker never goes empty just because the plan is missing. */
+  const visibleChapters = allowedChapterIds
+    ? chapters.filter(ch => allowedChapterIds.has(Number(ch.chapter_id)))
+    : chapters;
+
   // min-w-0 on the children: a grid track is sized by its content, so a long
   // chapter name ("Chapter 1 - Natural Resources and Their Use") pushed the
   // track wider than the phone screen and the page scrolled sideways.
@@ -133,16 +141,21 @@ export default function ChapterPicker({ onChapterChange }) {
         getId={s => s.subject_id}
         getLabel={s => s.subject_name}
       />
-      <PickerField
-        label="Chapter"
-        options={chapters}
-        value={chapterId}
-        onChange={setChapterId}
-        disabled={!subjectId}
-        placeholder={subjectId ? "Select chapter" : "Select subject first"}
-        getId={ch => ch.chapter_id}
-        getLabel={ch => ch.content_title || ch.chapter_name}
-      />
+      <div>
+        <PickerField
+          label="Chapter"
+          options={visibleChapters}
+          value={chapterId}
+          onChange={setChapterId}
+          disabled={!subjectId}
+          placeholder={subjectId ? "Select chapter" : "Select subject first"}
+          getId={ch => ch.chapter_id}
+          getLabel={ch => ch.content_title || ch.chapter_name}
+        />
+        {subjectId && chapterHint && (
+          <div className="text-[10px] mt-1" style={{ color: "#64748B" }}>{chapterHint}</div>
+        )}
+      </div>
     </div>
   );
 }
