@@ -121,6 +121,7 @@ const navItems = [
     ),
   },
   */
+  /* Translator + Audio Translator — hidden from the menu (pages & routes kept intact; re-enable by uncommenting)
   {
     label: "Translator",
     href: "/dashboard/translator",
@@ -141,6 +142,7 @@ const navItems = [
       </svg>
     ),
   },
+  */
 ];
 
 export default function Sidebar({ isOpen, onClose }) {
