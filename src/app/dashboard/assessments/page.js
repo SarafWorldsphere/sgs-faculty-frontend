@@ -697,13 +697,14 @@ export default function AssessmentsPage() {
         </div>
 
         {/* ── Summary Stat Strip ────────────────────────────── */}
+        {/* Assignments have their own page; they are a different table, so a
+            tile here could only ever read 0. */}
         {!isLoading && !error && assessments.length > 0 && (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-3 gap-3">
             {[
               { type: "quiz",       icon: "📝", label: "Quizzes" },
               { type: "test",       icon: "📋", label: "Tests" },
               { type: "exam",       icon: "🎯", label: "Exams" },
-              { type: "assignment", icon: "📚", label: "Assignments" },
             ].map(s => {
               const cfg = TYPE_CONFIG[s.type];
               const count = typeCounts[s.type] || 0;
@@ -773,7 +774,6 @@ export default function AssessmentsPage() {
                 { value: "quiz",       label: "Quiz",        color: TYPE_CONFIG.quiz.color,       bg: TYPE_CONFIG.quiz.bg },
                 { value: "test",       label: "Test",        color: TYPE_CONFIG.test.color,       bg: TYPE_CONFIG.test.bg },
                 { value: "exam",       label: "Exam",        color: TYPE_CONFIG.exam.color,       bg: TYPE_CONFIG.exam.bg },
-                { value: "assignment", label: "Assignment",  color: TYPE_CONFIG.assignment.color, bg: TYPE_CONFIG.assignment.bg },
               ].map(c => {
                 const isActive = typeFilter === c.value;
                 const count = typeCounts[c.value] || 0;
