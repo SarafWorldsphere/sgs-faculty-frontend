@@ -24,9 +24,12 @@ import Select from "@/components/ui/Select";
 const API = process.env.NEXT_PUBLIC_API_BASE_URL;
 const PER_PAGE = 12;
 
-/* A weekly class test is not a scheduled school exam, so it has no row in
-   sgs_exam_master. It is saved with exam_id omitted. */
+/* Fallback: a weekly class test with no row in
+   sgs_exam_master is saved with exam_id omitted. */
 const WEEKLY = "weekly";
+/* Once sgs_exam_master has a Weekly test row (exam_type WEEKLY), that row is
+   used instead and the built-in option is hidden, so it is not listed twice. */
+const isWeeklyExam = (e) => String(e?.exam_type || "").toUpperCase() === "WEEKLY";
 
 const CARD = {
   background: "rgba(30,41,59,0.55)",
@@ -113,7 +116,11 @@ export default function MarksEntryPage() {
     ])
       .then(([sd, ed]) => {
         setStudents(sd.students || []);
-        setExams(ed.exams || []);
+        const list = ed.exams || [];
+        setExams(list);
+        // When the school's exam list has its own Weekly test row, start on it.
+        const weeklyRow = list.find(isWeeklyExam);
+        if (weeklyRow) setExamId((cur) => (cur === WEEKLY ? weeklyRow.exam_id : cur));
       })
       .catch((err) => setLoadError(err?.message || "Unable to load the class."))
       .finally(() => setLoading(false));
@@ -148,7 +155,7 @@ export default function MarksEntryPage() {
   useEffect(() => {
     if (title && title !== suggestedTitle.current) return;  // they edited it
     const exam = exams.find((e) => String(e.exam_id) === String(examId));
-    const prefix = exam ? exam.exam_name : "Weekly Test";
+    const prefix = exam ? exam.exam_name : "Weekly test";
     const next = subject ? `${prefix} — ${subject}` : prefix;
     if (next !== title) {
       suggestedTitle.current = next;
@@ -158,6 +165,9 @@ export default function MarksEntryPage() {
 
   const max = parseFloat(maxMarks);
   const selectedExam = exams.find((e) => String(e.exam_id) === String(examId));
+  const isWeekly = examId === WEEKLY || isWeeklyExam(selectedExam);
+  // The built-in weekly option only when the school's list has no weekly row.
+  const hasWeeklyRow = exams.some(isWeeklyExam);
 
   const setEntry = (id, patch) =>
     setEntries((prev) => ({ ...prev, [id]: { ...(prev[id] || {}), ...patch } }));
@@ -343,7 +353,7 @@ export default function MarksEntryPage() {
               value={examId}
               onChange={setExamId}
               options={[
-                { value: WEEKLY, label: "Weekly class test" },
+                ...(hasWeeklyRow ? [] : [{ value: WEEKLY, label: "Weekly class test" }]),
                 ...exams.map((exam) => ({ value: exam.exam_id, label: exam.exam_name })),
               ]}
               tone="dark"
@@ -412,7 +422,7 @@ export default function MarksEntryPage() {
           </Field>
         </div>
 
-        {examId === WEEKLY && (
+        {isWeekly && (
           <p className="text-xs mt-3" style={{ color: "#94A3B8" }}>
             A weekly class test is recorded per subject. The monthly total is worked out from
             these when the reports are produced.
