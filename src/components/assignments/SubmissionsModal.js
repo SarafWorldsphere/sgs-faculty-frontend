@@ -69,11 +69,11 @@ export default function SubmissionsModal({ assignmentId, title, onClose }) {
     return (d.marks ?? marks) !== marks || (d.remark ?? (s.remark ?? "")) !== (s.remark ?? "");
   };
 
-  const openFile = async (studentId) => {
+  const openFile = async (studentId, fileName) => {
     setBusyId(studentId);
     setRowError((e) => ({ ...e, [studentId]: "" }));
     try {
-      await openSubmissionFile(assignmentId, studentId);
+      await openSubmissionFile(assignmentId, studentId, fileName);
     } catch (err) {
       setRowError((e) => ({ ...e, [studentId]: err.message || "Could not open the file." }));
     } finally {
@@ -177,7 +177,7 @@ export default function SubmissionsModal({ assignmentId, title, onClose }) {
                           // Authorization header, which an anchor cannot send.
                           <button
                             type="button"
-                            onClick={() => openFile(s.student_id)}
+                            onClick={() => openFile(s.student_id, s.submitted_file_name)}
                             disabled={busyId === s.student_id}
                             className="text-xs underline"
                             style={{ color: "#6366F1", background: "none", border: 0, padding: 0, cursor: "pointer" }}

@@ -523,26 +523,52 @@ export async function fetchAssignmentStudents(assignmentId) {
  * header and a plain anchor cannot send one. The blob URL is revoked on a
  * timer: revoking immediately races the tab that is still loading it, and
  * never revoking leaks the file for as long as the page is open.
+ *
+ * The tab is opened *before* the fetch, while the click still counts as a
+ * user gesture, and pointed at the file once it arrives. Opening it after the
+ * `await` (as this used to) is a popup the browser may block — Safari always
+ * does, Chrome once the download outlasts its gesture window — and with
+ * "noopener" window.open returns null either way, so the block was silent:
+ * the teacher clicked and nothing happened. If the tab is blocked even so,
+ * the file is downloaded instead of being lost.
  */
-export async function openSubmissionFile(assignmentId, studentId) {
-  // Not request(): that parses the body as JSON, and this one returns a PDF
-  // or an image. The token is attached the same way request() does it.
-  const path = withClass(
-    `/api/v1/assignments/${assignmentId}/submissions/${studentId}/file`
-  );
-  const token = getToken();
-  const res = await fetch(`${API_BASE}${path}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
-  if (!res.ok) {
-    let detail = `Could not open the file (${res.status})`;
-    try { detail = (await res.json())?.detail || detail; } catch { /* not JSON */ }
-    throw new Error(detail);
+export async function openSubmissionFile(assignmentId, studentId, fileName) {
+  const tab = window.open("", "_blank");
+  if (tab) tab.opener = null;   // what "noopener" did, without losing the handle
+
+  try {
+    // Not request(): that parses the body as JSON, and this one returns a PDF
+    // or an image. The token is attached the same way request() does it.
+    const path = withClass(
+      `/api/v1/assignments/${assignmentId}/submissions/${studentId}/file`
+    );
+    const token = getToken();
+    const res = await fetch(`${API_BASE}${path}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) {
+      let detail = `Could not open the file (${res.status})`;
+      try { detail = (await res.json())?.detail || detail; } catch { /* not JSON */ }
+      throw new Error(detail);
+    }
+    const blob = await res.blob();
+    const href = URL.createObjectURL(blob);
+    if (tab && !tab.closed) {
+      tab.location.href = href;
+    } else {
+      const a = document.createElement("a");
+      a.href = href;
+      a.download = fileName || `submission-${studentId}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+    setTimeout(() => URL.revokeObjectURL(href), 60_000);
+  } catch (err) {
+    // Don't leave an empty tab behind the error the modal is about to show.
+    if (tab && !tab.closed) tab.close();
+    throw err;
   }
-  const blob = await res.blob();
-  const href = URL.createObjectURL(blob);
-  window.open(href, "_blank", "noopener,noreferrer");
-  setTimeout(() => URL.revokeObjectURL(href), 60_000);
 }
 
 /** Record marks and feedback against one student's submission. */
