@@ -434,7 +434,7 @@ function ResultDrawer({ assessment, onClose, onSaved }) {
                     const bad = d && !d.absent && d.marks !== "" && d.marks !== undefined &&
                                 (Number.isNaN(parseFloat(d.marks)) || parseFloat(d.marks) < 0 || parseFloat(d.marks) > maxMarks);
                     return (
-                      <tr key={r.result_id}
+                      <tr key={r.student_id}
                         style={{
                           borderBottom: "1px solid #F1F5F9",
                           background: isStar ? "#FFFBEB30" : isAtRisk ? "#FEF2F230" : "transparent",
@@ -460,8 +460,15 @@ function ResultDrawer({ assessment, onClose, onSaved }) {
                               <input
                                 type="number" min="0" max={maxMarks} step="0.01"
                                 value={d?.marks ?? ""}
-                                disabled={d?.absent || saving}
-                                onChange={(ev) => setDraft(r.student_id, { marks: ev.target.value })}
+                                disabled={saving}
+                                // A mark typed for a child ticked absent clears
+                                // the tick, so the save sends is_absent false
+                                // with the mark. Disabled, the box could not
+                                // take the mark and the row stayed absent.
+                                onChange={(ev) => setDraft(r.student_id,
+                                  ev.target.value === ""
+                                    ? { marks: "" }
+                                    : { marks: ev.target.value, absent: false })}
                                 aria-label={`Marks for ${r.student_name}`}
                                 className="w-20 px-2 py-1 rounded-lg text-right text-sm font-semibold"
                                 style={{
@@ -473,7 +480,12 @@ function ResultDrawer({ assessment, onClose, onSaved }) {
                               <label className="inline-flex items-center gap-1 text-[10px] font-semibold cursor-pointer"
                                 style={{ color: d?.absent ? "#EF4444" : "#94A3B8" }}>
                                 <input type="checkbox" checked={!!d?.absent} disabled={saving}
-                                  onChange={(ev) => setDraft(r.student_id, { absent: ev.target.checked })} />
+                                  onChange={(ev) => setDraft(r.student_id, ev.target.checked
+                                    // Ticking absent empties the box, as on
+                                    // Marks Entry: an old mark left beside the
+                                    // tick reads as if it will still be saved.
+                                    ? { absent: true, marks: "" }
+                                    : { absent: false })} />
                                 Abs
                               </label>
                             </div>

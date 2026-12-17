@@ -169,6 +169,13 @@ export default function MarksEntryPage() {
     setEntry(id, { absent, marks: absent ? "" : entries[id]?.marks || "" });
   };
 
+  /* Typing a mark for a child ticked absent means they did sit the test after
+     all. The box used to be disabled while Absent was ticked, so the mark
+     could not go in and the row stayed absent; now the mark wins and the tick
+     clears, so what is saved is the mark, not the absence. */
+  const enterMarks = (id, value) =>
+    setEntry(id, value === "" ? { marks: value } : { marks: value, absent: false });
+
   /* Enter moves to the next student — marks are entered from a paper list and
      reaching for the mouse every row is what makes this slow. */
   const onKeyDown = (e, index) => {
@@ -498,16 +505,16 @@ export default function MarksEntryPage() {
                     type="number"
                     step="0.5"
                     inputMode="decimal"
-                    disabled={e.absent}
                     value={e.marks ?? ""}
-                    onChange={(ev) => setEntry(s.student_id, { marks: ev.target.value })}
+                    aria-label={`Marks for ${s.full_name}`}
+                    onChange={(ev) => enterMarks(s.student_id, ev.target.value)}
                     onKeyDown={(ev) => onKeyDown(ev, studentIndex)}
                     style={{
                       ...INPUT,
                       width: 86,
                       textAlign: "center",
                       padding: "6px 8px",
-                      opacity: e.absent ? 0.4 : 1,
+                      opacity: e.absent ? 0.6 : 1,
                       borderColor: bad ? "rgba(239,68,68,0.6)" : INPUT.border.split(" ").pop(),
                       border: bad
                         ? "1px solid rgba(239,68,68,0.6)"
