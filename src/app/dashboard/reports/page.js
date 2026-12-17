@@ -280,7 +280,8 @@ export default function ReportsPage() {
       const res = await fetch(`${API}/api/v1/analytics/class`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ subject }),
+        // With a section picked, analyse that section only.
+        body: JSON.stringify({ subject, section: section || null }),
       });
       const data = await res.json();
       setClassAiText(data?.analysis || data?.message || JSON.stringify(data));
@@ -381,7 +382,7 @@ export default function ReportsPage() {
             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
             </svg>
-            {classAiLoading ? "Analysing…" : "Class AI Analysis"}
+            {classAiLoading ? "Analysing…" : section ? `Section ${section} AI Analysis` : "Class AI Analysis"}
           </button>
         </div>
         {classAiText && <div className="pl-10"><AIInsightsPanel text={classAiText} onClose={() => setClassAiText(null)} /></div>}
@@ -478,7 +479,7 @@ export default function ReportsPage() {
           <SectionFilter
             students={students}
             value={section}
-            onChange={(next) => { setSection(next); setPage(1); }}
+            onChange={(next) => { setSection(next); setPage(1); setClassAiText(null); }}
           />
 
           {/* ── Full Table ──────────────────────────────── */}
