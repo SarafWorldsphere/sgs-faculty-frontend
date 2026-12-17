@@ -228,6 +228,27 @@ export default function Header({ onMenuToggle }) {
         </div>
       </div>
 
+      {/* Phones: the same details as the desktop chips, on a second line, so a
+          teacher still sees which subject, class and section they are on.
+          The class selector itself is already shown in the row above. */}
+      <div className="sm:hidden mt-2 flex items-center gap-x-2 gap-y-1 flex-wrap text-[11px] font-medium" style={{ color: "#64748B" }}>
+        {subjectLabel && (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-semibold" style={{ background: "#EEF2FF", color: "#6366F1" }}>
+            {subjectLabel}
+          </span>
+        )}
+        {(classes?.length ?? 0) <= 1 && user?.class && (
+          <span>Class {user.class}{user?.section ? `-${user.section}` : ""}</span>
+        )}
+        {user?.totalStudents != null && <span>· {user.totalStudents} Students</span>}
+        {classTeacherOf && (
+          <span className="inline-flex items-center px-2 py-0.5 rounded-full font-semibold"
+            style={{ background: "#ECFDF5", color: "#047857", border: "1px solid #A7F3D0" }}>
+            Class Teacher · {classTeacherOf}
+          </span>
+        )}
+      </div>
+
     </header>
   );
 }
