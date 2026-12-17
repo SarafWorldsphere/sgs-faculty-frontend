@@ -92,6 +92,107 @@ function AvgPill({ avg, max }) {
 }
 
 /* ── Result Drawer (with star, at-risk, distribution) ─────────── */
+/** 42.400000000000006 -> 42.4. Totals are sums of decimal marks, and float
+ *  addition leaves digits nobody entered. */
+const round2 = (n) => Math.round(Number(n) * 100) / 100;
+
+/**
+ * One student's mark on one test, edited in place in the student-wise view.
+ *
+ * Saved through the same correction endpoint as the per-test panel, sending
+ * only this student, so nothing else on the test is touched. Mounted only
+ * while editing, so its draft starts from the saved value every time.
+ */
+function MarkEditor({ assessment, studentId, cell, onDone, onSaved }) {
+  const max = Number(assessment.max_marks);
+  const [marks, setMarks] = useState(
+    cell && cell.marks_obtained !== null && cell.marks_obtained !== undefined && !cell.is_absent
+      ? String(cell.marks_obtained) : ""
+  );
+  const [absent, setAbsent] = useState(!!cell?.is_absent);
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState("");
+
+  const value = parseFloat(marks);
+  const bad = !absent && marks !== "" && (Number.isNaN(value) || value < 0 || value > max);
+
+  async function save() {
+    if (bad || saving) return;
+    setSaving(true);
+    setErr("");
+    try {
+      const token = localStorage.getItem("swais_faculty_token");
+      const res = await fetch(`${API}/api/v1/assessments/${assessment.assessment_id}/marks`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          marks: [{
+            student_id: studentId,
+            is_absent: absent,
+            marks_obtained: absent || marks === "" ? null : value,
+          }],
+        }),
+      });
+      if (!res.ok) {
+        const b = await res.json().catch(() => ({}));
+        throw new Error(typeof b.detail === "string" ? b.detail : `Could not save (HTTP ${res.status})`);
+      }
+      onSaved?.();
+      onDone();
+    } catch (e) {
+      setErr(e?.message || "Could not save.");
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="inline-flex flex-col items-center gap-1"
+      onKeyDown={(e) => {
+        if (e.key === "Enter") { e.preventDefault(); save(); }
+        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onDone(); }
+      }}>
+      <div className="inline-flex items-center gap-1">
+        <input
+          autoFocus
+          type="number" min="0" max={max} step="0.5"
+          value={marks}
+          disabled={saving}
+          // Typing a mark means they sat the test; ticking Absent empties the
+          // box. Same rule as Marks Entry and the per-test panel.
+          onChange={(e) => { setMarks(e.target.value); if (e.target.value !== "") setAbsent(false); }}
+          aria-label="Marks"
+          className="w-14 px-1.5 py-1 rounded-lg text-right text-sm font-semibold"
+          style={{ border: "1px solid", borderColor: bad ? "rgba(239,68,68,0.6)" : "#C7D2FE", color: "#0F172A" }}
+        />
+        <label className="inline-flex items-center gap-0.5 text-[10px] font-semibold cursor-pointer"
+          style={{ color: absent ? "#EF4444" : "#94A3B8" }}>
+          <input type="checkbox" checked={absent} disabled={saving}
+            onChange={(e) => { setAbsent(e.target.checked); if (e.target.checked) setMarks(""); }} />
+          Abs
+        </label>
+      </div>
+      <div className="inline-flex items-center gap-1">
+        <button type="button" onClick={save} disabled={bad || saving}
+          className="text-[10px] font-bold px-2 py-0.5 rounded-md cursor-pointer"
+          style={{ background: bad ? "#E2E8F0" : "#6366F1", color: bad ? "#94A3B8" : "#FFFFFF" }}>
+          {saving ? "…" : "Save"}
+        </button>
+        <button type="button" onClick={onDone} disabled={saving}
+          className="text-[10px] font-semibold px-2 py-0.5 rounded-md cursor-pointer"
+          style={{ background: "#F1F5F9", color: "#64748B" }}>
+          Cancel
+        </button>
+      </div>
+      {(err || bad) && (
+        <span className="text-[10px]" style={{ color: "#EF4444" }}>{err || `0 to ${max}`}</span>
+      )}
+    </div>
+  );
+}
+
 function ResultDrawer({ assessment, onClose, onSaved }) {
   const [detail, setDetail]   = useState(null);
   const [loading, setLoading] = useState(true);
@@ -107,6 +208,7 @@ function ResultDrawer({ assessment, onClose, onSaved }) {
   const [saveError, setSaveError] = useState(null);
   const [section, setSection] = useState("");
   const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
 
   useEffect(() => {
     const token = localStorage.getItem("swais_faculty_token");
@@ -134,14 +236,23 @@ function ResultDrawer({ assessment, onClose, onSaved }) {
       .finally(() => setLoading(false));
   }, [assessment.assessment_id]);
 
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === "Escape") onClose?.(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
   const cfg = TYPE_CONFIG[assessment.assessment_type] || TYPE_CONFIG.test;
   const results = detail?.results || [];
   const sections = [...new Set(
     results.map((result) => (result.section || "").trim()).filter(Boolean)
   )].sort();
-  const filteredResults = section
-    ? results.filter((result) => (result.section || "").trim() === section)
-    : results;
+  const q = search.trim().toLowerCase();
+  const filteredResults = results
+    .filter((result) => !section || (result.section || "").trim() === section)
+    .filter((result) => !q ||
+      (result.student_name || "").toLowerCase().includes(q) ||
+      String(result.roll_number || "").toLowerCase().includes(q));
   const totalPages = Math.max(1, Math.ceil(filteredResults.length / PER_PAGE));
   const safePage = Math.min(page, totalPages);
   const visibleResults = filteredResults.slice((safePage - 1) * PER_PAGE, safePage * PER_PAGE);
@@ -258,10 +369,13 @@ function ResultDrawer({ assessment, onClose, onSaved }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex">
+    // A side panel on phones and tablets, where it takes the whole height; a
+    // large centred modal on a laptop, where a 576px strip left most of the
+    // screen unused and squeezed the table.
+    <div className="fixed inset-0 z-50 flex lg:items-center lg:justify-center lg:p-8"
+      role="dialog" aria-modal="true" aria-label={assessment.title}>
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative ml-auto w-full max-w-lg bg-white h-full shadow-2xl flex flex-col"
-        style={{ animation: "slideInRight 0.25s ease-out" }}>
+      <div className="result-panel relative ml-auto lg:ml-0 w-full sm:max-w-xl lg:max-w-4xl bg-white h-full lg:h-auto lg:max-h-[90vh] lg:rounded-2xl overflow-hidden shadow-2xl flex flex-col">
 
         <div className="absolute top-0 left-0 right-0 h-1 ai-gradient" />
 
@@ -398,18 +512,32 @@ function ResultDrawer({ assessment, onClose, onSaved }) {
                 </div>
               )}
 
-              <SectionFilter
-                students={results}
-                value={section}
-                onChange={(next) => { setSection(next); setPage(1); }}
-              />
+              {/* Padded like the blocks above it; bare, the chips ran into
+                  the drawer's left edge and "All" was cut off. */}
+              <div className="px-5 pb-3 flex flex-col lg:flex-row lg:items-center gap-3">
+                <div className="flex-1 min-w-0">
+                  <SectionFilter
+                    students={results}
+                    value={section}
+                    onChange={(next) => { setSection(next); setPage(1); }}
+                  />
+                </div>
+                <input
+                  value={search}
+                  onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+                  placeholder="Search student or roll no…"
+                  aria-label="Search student"
+                  className="w-full lg:w-64 px-3 py-2 text-sm rounded-xl focus:outline-none"
+                  style={{ border: "1.5px solid #E2E8F0", background: "white", color: "#0F172A" }}
+                />
+              </div>
 
               {/* Results table */}
               <table className="w-full text-sm">
                 <thead className="sticky top-0" style={{ background: "linear-gradient(135deg,#EEF2FF,#F5F3FF)", borderBottom: "1px solid rgba(99,102,241,0.1)" }}>
                   <tr>
-                    {["Roll", "Name", ...(sections.length > 1 ? ["Section"] : []), "Marks", "%", "Grade"].map((h) => (
-                      <th key={h} className={`px-4 py-3 text-[10px] font-bold uppercase tracking-widest ${["Marks", "%"].includes(h) ? "text-right" : h === "Grade" ? "text-center" : "text-left"}`}
+                    {["Roll", "Name", ...(sections.length > 1 ? ["Sec"] : []), "Marks", "%", "Grade"].map((h) => (
+                      <th key={h} className={`px-2 sm:px-3 py-3 text-[10px] font-bold uppercase tracking-wider whitespace-nowrap ${["Marks", "%"].includes(h) ? "text-right" : h === "Grade" ? "text-center" : "text-left"}`}
                         style={{ color: "#6366F1" }}>{h}</th>
                     ))}
                   </tr>
@@ -441,8 +569,8 @@ function ResultDrawer({ assessment, onClose, onSaved }) {
                         }}
                         onMouseEnter={e => { if (!isStar && !isAtRisk) e.currentTarget.style.background = "#EEF2FF40"; }}
                         onMouseLeave={e => { if (!isStar && !isAtRisk) e.currentTarget.style.background = "transparent"; }}>
-                        <td className="px-4 py-2.5 font-mono text-xs" style={{ color: "#94A3B8" }}>{r.roll_number}</td>
-                        <td className="px-4 py-2.5 font-medium" style={{ color: "#0F172A" }}>
+                        <td className="px-2 sm:px-3 py-2.5 font-mono text-xs" style={{ color: "#94A3B8" }}>{r.roll_number}</td>
+                        <td className="px-2 sm:px-3 py-2.5 font-medium" style={{ color: "#0F172A" }}>
                           <span className="inline-flex items-center gap-1">
                             {isStar   && <span title="Star performer">⭐</span>}
                             {isAtRisk && <span title="Needs attention">⚠️</span>}
@@ -450,13 +578,13 @@ function ResultDrawer({ assessment, onClose, onSaved }) {
                           </span>
                         </td>
                         {sections.length > 1 && (
-                          <td className="px-4 py-2.5 text-xs font-semibold" style={{ color: "#7C3AED" }}>
+                          <td className="px-2 sm:px-3 py-2.5 text-xs font-semibold" style={{ color: "#7C3AED" }}>
                             {r.section || "—"}
                           </td>
                         )}
-                        <td className="px-4 py-2.5 text-right">
+                        <td className="px-2 sm:px-3 py-2.5 text-right whitespace-nowrap">
                           {editing ? (
-                            <div className="flex items-center justify-end gap-2">
+                            <div className="flex items-center justify-end gap-1 sm:gap-1.5">
                               <input
                                 type="number" min="0" max={maxMarks} step="0.01"
                                 value={d?.marks ?? ""}
@@ -470,7 +598,7 @@ function ResultDrawer({ assessment, onClose, onSaved }) {
                                     ? { marks: "" }
                                     : { marks: ev.target.value, absent: false })}
                                 aria-label={`Marks for ${r.student_name}`}
-                                className="w-20 px-2 py-1 rounded-lg text-right text-sm font-semibold"
+                                className="w-14 sm:w-16 px-1.5 sm:px-2 py-1 rounded-lg text-right text-sm font-semibold"
                                 style={{
                                   background: d?.absent ? "#F8FAFC" : "#FFFFFF",
                                   color: "#0F172A",
@@ -497,10 +625,10 @@ function ResultDrawer({ assessment, onClose, onSaved }) {
                             <span className="text-xs" style={{ color: "#94A3B8" }}>Not entered</span>
                           )}
                         </td>
-                        <td className="px-4 py-2.5 text-right text-xs" style={{ color: "#64748B" }}>
+                        <td className="px-2 sm:px-3 py-2.5 text-right text-xs whitespace-nowrap" style={{ color: "#64748B" }}>
                           {livePct !== null && livePct !== undefined ? `${livePct}%` : "—"}
                         </td>
-                        <td className="px-4 py-2.5 text-center">
+                        <td className="px-2 sm:px-3 py-2.5 text-center">
                           <span className="px-2 py-0.5 rounded-full text-xs font-bold"
                             style={{ background: gs.bg, color: gs.color }}>{grade}</span>
                         </td>
@@ -509,6 +637,11 @@ function ResultDrawer({ assessment, onClose, onSaved }) {
                   })}
                 </tbody>
               </table>
+              {filteredResults.length === 0 && (
+                <p className="text-sm text-center py-8" style={{ color: "#94A3B8" }}>
+                  No student matches “{search}”.
+                </p>
+              )}
               <Pagination
                 page={safePage}
                 totalPages={totalPages}
@@ -583,6 +716,11 @@ export default function AssessmentsPage() {
   const [view,     setView]     = useState("test");   // "test" | "student"
   const [month,    setMonth]    = useState(() => new Date().toISOString().slice(0, 7));
   const [monthly,  setMonthly]  = useState(null);     // { forKey, data } | { forKey, error }
+  const [monthlySearch, setMonthlySearch] = useState("");
+  // "studentId:assessmentId" of the mark being edited in place, or null.
+  const [editingCell, setEditingCell] = useState(null);
+  // Bumped after any save, so the student-wise table re-reads the month.
+  const [monthlyReload, setMonthlyReload] = useState(0);
 
   const monthKey = `${month}|${subjectFilter}`;
 
@@ -597,7 +735,7 @@ export default function AssessmentsPage() {
         }
       });
     return () => { cancelled = true; };
-  }, [view, month, subjectFilter, monthKey]);
+  }, [view, month, subjectFilter, monthKey, monthlyReload]);
 
   const monthReady   = monthly && monthly.forKey === monthKey;
   const monthlyData  = monthReady ? monthly.data : null;
@@ -606,9 +744,12 @@ export default function AssessmentsPage() {
   const monthlySections = [...new Set(
     monthlyStudents.map((student) => (student.section || "").trim()).filter(Boolean)
   )].sort();
-  const filteredMonthlyStudents = monthlySection
-    ? monthlyStudents.filter((student) => (student.section || "").trim() === monthlySection)
-    : monthlyStudents;
+  const mq = monthlySearch.trim().toLowerCase();
+  const filteredMonthlyStudents = monthlyStudents
+    .filter((student) => !monthlySection || (student.section || "").trim() === monthlySection)
+    .filter((student) => !mq ||
+      (student.name || "").toLowerCase().includes(mq) ||
+      String(student.roll_number || "").toLowerCase().includes(mq));
   const monthlyTotalPages = Math.max(1, Math.ceil(filteredMonthlyStudents.length / PER_PAGE));
   const safeMonthlyPage = Math.min(monthlyPage, monthlyTotalPages);
   const visibleMonthlyStudents = filteredMonthlyStudents.slice(
@@ -851,15 +992,25 @@ export default function AssessmentsPage() {
                 </span>
                 <span className="text-xs" style={{ color: "#94A3B8" }}>
                   {monthlyData.assessments.length} {monthlyData.assessments.length === 1 ? "test" : "tests"} ·
-                  {" "}{monthlyData.students.length} students · click a test to edit its marks
+                  {" "}{monthlyData.students.length} students · click a mark to change it, or a test name to edit the whole test
                 </span>
               </div>
 
-              <div className="px-5 py-3">
-                <SectionFilter
-                  students={monthlyStudents}
-                  value={monthlySection}
-                  onChange={(next) => { setMonthlySection(next); setMonthlyPage(1); }}
+              <div className="px-5 py-3 flex flex-col lg:flex-row lg:items-center gap-3">
+                <div className="flex-1 min-w-0">
+                  <SectionFilter
+                    students={monthlyStudents}
+                    value={monthlySection}
+                    onChange={(next) => { setMonthlySection(next); setMonthlyPage(1); }}
+                  />
+                </div>
+                <input
+                  value={monthlySearch}
+                  onChange={(e) => { setMonthlySearch(e.target.value); setMonthlyPage(1); }}
+                  placeholder="Search student or roll no…"
+                  aria-label="Search student"
+                  className="w-full lg:w-64 px-3 py-2 text-sm rounded-xl focus:outline-none"
+                  style={{ border: "1.5px solid #E2E8F0", background: "white", color: "#0F172A" }}
                 />
               </div>
 
@@ -902,24 +1053,40 @@ export default function AssessmentsPage() {
                           )}
                           {monthlyData.assessments.map((a) => {
                             const c = cellFor(a.assessment_id);
+                            const key = `${s.student_id}:${a.assessment_id}`;
                             return (
-                              <td key={a.assessment_id} className="px-3 py-2.5 text-center"
+                              <td key={a.assessment_id} className="px-2 py-2 text-center"
                                 style={{ fontVariantNumeric: "tabular-nums" }}>
-                                {!c ? (
-                                  <span style={{ color: "#E2E8F0" }}>—</span>
-                                ) : c.is_absent ? (
-                                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full"
-                                    style={{ background: "#FEF2F2", color: "#EF4444" }}>Abs</span>
-                                ) : c.marks_obtained === null || c.marks_obtained === undefined ? (
-                                  <span className="text-xs" style={{ color: "#CBD5E1" }}>not entered</span>
+                                {editingCell === key ? (
+                                  <MarkEditor
+                                    assessment={a}
+                                    studentId={s.student_id}
+                                    cell={c}
+                                    onDone={() => setEditingCell(null)}
+                                    onSaved={() => setMonthlyReload((n) => n + 1)}
+                                  />
                                 ) : (
-                                  <span className="font-semibold" style={{ color: "#0F172A" }}>{c.marks_obtained}</span>
+                                  <button type="button"
+                                    onClick={() => setEditingCell(key)}
+                                    title={`Change ${s.name}'s mark on ${a.title}`}
+                                    className="min-w-[3rem] px-2 py-1 rounded-lg cursor-pointer transition-colors hover:bg-indigo-50">
+                                    {!c ? (
+                                      <span style={{ color: "#CBD5E1" }}>—</span>
+                                    ) : c.is_absent ? (
+                                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full"
+                                        style={{ background: "#FEF2F2", color: "#EF4444" }}>Abs</span>
+                                    ) : c.marks_obtained === null || c.marks_obtained === undefined ? (
+                                      <span className="text-xs" style={{ color: "#CBD5E1" }}>not entered</span>
+                                    ) : (
+                                      <span className="font-semibold" style={{ color: "#0F172A" }}>{round2(c.marks_obtained)}</span>
+                                    )}
+                                  </button>
                                 )}
                               </td>
                             );
                           })}
                           <td className="px-4 py-2.5 text-right font-semibold" style={{ color: "#0F172A", fontVariantNumeric: "tabular-nums" }}>
-                            {s.total === null || s.total === undefined ? "—" : `${s.total} / ${s.max_total}`}
+                            {s.total === null || s.total === undefined ? "—" : `${round2(s.total)} / ${round2(s.max_total)}`}
                           </td>
                           <td className="px-4 py-2.5 text-right">
                             {s.percentage === null || s.percentage === undefined ? (
@@ -935,6 +1102,11 @@ export default function AssessmentsPage() {
                   </tbody>
                 </table>
               </div>
+              {filteredMonthlyStudents.length === 0 && (
+                <p className="text-sm text-center py-8" style={{ color: "#94A3B8" }}>
+                  No student matches “{monthlySearch}”.
+                </p>
+              )}
 
               <Pagination
                 page={safeMonthlyPage}
@@ -1090,6 +1262,7 @@ export default function AssessmentsPage() {
               )
             );
             setSelected((s) => (s ? { ...s, ...updated } : s));
+            setMonthlyReload((n) => n + 1);
           }}
         />
       )}
