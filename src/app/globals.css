@@ -136,6 +136,10 @@ h1, h2, h3, h4 { font-family: var(--font-sans); }
 .animate-fade-in  { animation: fadeIn  0.35s ease-out forwards; }
 .animate-slide-in { animation: slideIn 0.3s  ease-out forwards; }
 .animate-scale-in { animation: scaleIn 0.22s ease-out forwards; }
+/* Assessment results: slides in as a side panel on phones and tablets,
+   scales in as a centred modal from laptop width (Tailwind lg). */
+.result-panel { animation: slideIn 0.25s ease-out; }
+@media (min-width: 1024px) { .result-panel { animation: scaleIn 0.2s ease-out; } }
 
 .stagger-children > * { animation: fadeIn 0.35s ease-out forwards; opacity: 0; }
 .stagger-children > *:nth-child(1) { animation-delay: 0.04s; }
