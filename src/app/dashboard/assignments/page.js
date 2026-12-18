@@ -226,6 +226,7 @@ export default function AssignmentsPage() {
           </div>
 
           <ListSectionChips
+            noun="assignments"
             items={assignments}
             value={section}
             onChange={(next) => { setSection(next); setPage(1); }}

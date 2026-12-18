@@ -8,14 +8,16 @@
  * that include that section. Hidden when the items span fewer than two
  * sections, so a single-section teacher sees nothing extra.
  */
-export default function ListSectionChips({ items, value, onChange }) {
+export default function ListSectionChips({ items, value, onChange, noun = "tests" }) {
   const sections = [...new Set(items.flatMap((item) => item.sections || []))].sort();
   if (sections.length <= 1) return null;
 
   const countFor = (section) =>
     items.filter((item) => (item.sections || []).includes(section)).length;
-  const options = [{ value: "", label: `All (${items.length})` }].concat(
-    sections.map((section) => ({ value: section, label: `Section ${section} (${countFor(section)})` }))
+  // The number is how many items include the section, so a test taken by A
+  // and B counts under both — "· N tests" keeps it from reading as students.
+  const options = [{ value: "", label: `All · ${items.length} ${noun}` }].concat(
+    sections.map((section) => ({ value: section, label: `Section ${section} · ${countFor(section)} ${noun}` }))
   );
 
   return (
