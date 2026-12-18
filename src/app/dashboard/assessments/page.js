@@ -5,6 +5,7 @@ import { fetchMonthlyMarks } from "@/lib/api";
 import { withClass } from "@/lib/activeClass";
 import Pagination from "@/components/ui/Pagination";
 import SectionFilter from "@/components/ui/SectionFilter";
+import ListSectionChips, { inSection } from "@/components/ui/ListSectionChips";
 import Select from "@/components/ui/Select";
 
 const API = process.env.NEXT_PUBLIC_API_BASE_URL;
@@ -705,6 +706,7 @@ export default function AssessmentsPage() {
   const [selected,       setSelected]       = useState(null);
   const [typeFilter,     setTypeFilter]     = useState("all");
   const [subjectFilter,  setSubjectFilter]  = useState("all");
+  const [listSection,    setListSection]    = useState("");
   const [assessmentPage, setAssessmentPage] = useState(1);
   const [monthlySection, setMonthlySection] = useState("");
   const [monthlyPage,    setMonthlyPage]    = useState(1);
@@ -804,9 +806,9 @@ export default function AssessmentsPage() {
     return assessments.filter(a => {
       const typeMatch    = typeFilter    === "all" || a.assessment_type === typeFilter;
       const subjectMatch = subjectFilter === "all" || a.subject === subjectFilter;
-      return typeMatch && subjectMatch;
+      return typeMatch && subjectMatch && inSection(a, listSection);
     });
-  }, [assessments, typeFilter, subjectFilter]);
+  }, [assessments, typeFilter, subjectFilter, listSection]);
   const assessmentTotalPages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
   const safeAssessmentPage = Math.min(assessmentPage, assessmentTotalPages);
   const visibleAssessments = filtered.slice(
@@ -960,6 +962,15 @@ export default function AssessmentsPage() {
                   );
                 })}
               </div>
+            )}
+
+            {/* Section filter for the test cards — By student has its own. */}
+            {view === "test" && (
+              <ListSectionChips
+                items={assessments}
+                value={listSection}
+                onChange={(next) => { setListSection(next); setAssessmentPage(1); }}
+              />
             )}
           </div>
         )}

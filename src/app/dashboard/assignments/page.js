@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import SubmissionsModal from "@/components/assignments/SubmissionsModal";
 import Pagination from "@/components/ui/Pagination";
+import ListSectionChips, { inSection } from "@/components/ui/ListSectionChips";
 import { withClass } from "@/lib/activeClass";
 
 const API = process.env.NEXT_PUBLIC_API_BASE_URL;
@@ -100,6 +101,7 @@ async function fetchAssignments() {
     submitted: a.submitted_count || 0,
     reviewed: a.reviewed_count || 0,
     total: a.total_students || 0,
+    sections: a.sections || [],
   }));
 }
 
@@ -109,6 +111,7 @@ export default function AssignmentsPage() {
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("all");
   const [subject, setSubject] = useState("all");
+  const [section, setSection] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState(null);
@@ -149,6 +152,7 @@ export default function AssignmentsPage() {
       .filter((a) => filter === "all"
         || (filter === "toReview" ? needsReview(a) : stateOf(a) === filter))
       .filter((a) => subject === "all" || a.subject === subject)
+      .filter((a) => inSection(a, section))
       .filter((a) => !q || a.title.toLowerCase().includes(q) || a.chapter.toLowerCase().includes(q))
       .sort((a, b) => {
         const doneA = stateOf(a) === "completed", doneB = stateOf(b) === "completed";
@@ -158,7 +162,7 @@ export default function AssignmentsPage() {
         if (db === null) return -1;
         return da - db;
       });
-  }, [assignments, filter, subject, search]);
+  }, [assignments, filter, subject, section, search]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
   const safePage = Math.min(page, totalPages);
@@ -220,6 +224,12 @@ export default function AssignmentsPage() {
               style={{ border: "1.5px solid #E2E8F0", background: "white", color: "#0F172A" }}
             />
           </div>
+
+          <ListSectionChips
+            items={assignments}
+            value={section}
+            onChange={(next) => { setSection(next); setPage(1); }}
+          />
 
           {subjects.length > 1 && (
             <div className="flex items-center gap-2 flex-wrap">
