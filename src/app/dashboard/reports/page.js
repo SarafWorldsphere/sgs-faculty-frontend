@@ -5,6 +5,10 @@ import Pagination from "@/components/ui/Pagination";
 import SectionFilter from "@/components/ui/SectionFilter";
 import Select from "@/components/ui/Select";
 import { withClass } from "@/lib/activeClass";
+import {
+  VIEWS, monthKey, monthLabel, scoreColor, fmtMarks, summarise, rank,
+  testAverage, averageOf, testLabel, shortDate,
+} from "@/lib/reportGrid";
 
 const API = process.env.NEXT_PUBLIC_API_BASE_URL;
 
@@ -43,10 +47,9 @@ function gradeColor(pct) {
 function PercentBar({ value }) {
   const pct = value ?? 0;
   const gradient =
-    pct >= 75 ? "linear-gradient(90deg,#10B981,#06B6D4)" :
-    pct >= 50 ? "linear-gradient(90deg,#6366F1,#8B5CF6)" :
-    pct >= 35 ? "linear-gradient(90deg,#F59E0B,#EF4444)" :
-               "linear-gradient(90deg,#EF4444,#EC4899)";
+    pct >= 80 ? "linear-gradient(90deg,#10B981,#06B6D4)" :
+    pct >= 50 ? "linear-gradient(90deg,#F59E0B,#FBBF24)" :
+               "linear-gradient(90deg,#EF4444,#F87171)";
   return (
     <div className="flex items-center gap-2">
       <div className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ background: "#EEF2FF" }}>
@@ -108,7 +111,7 @@ function AIInsightsPanel({ text, onClose }) {
 }
 
 /* ── StudentSpotlight ────────────────────────────── */
-function StudentSpotlight({ student, totalAssessments, subject, onBack }) {
+function StudentSpotlight({ student, tests, viewLabel, subject, onBack }) {
   const [aiText,      setAiText]      = useState(null);
   const [aiLoading,   setAiLoading]   = useState(false);
 
@@ -134,20 +137,27 @@ function StudentSpotlight({ student, totalAssessments, subject, onBack }) {
   // With no assessments there is nothing to rank or average. Showing "0%" and
   // "Rank #1" here reads as a measured result rather than missing data, which
   // is what made this look like a broken calculation.
-  const scored = student.total_assessed > 0;
+  const scored = student.avg != null;
 
-  const pct   = student.average_percent ?? 0;
+  const pct   = student.avg ?? 0;
   const grade = getGrade(pct);
   const gc    = GRADE_COLOR[grade] || GRADE_COLOR["—"];
   const color = gradeColor(pct);
   const initials = student.name.split(" ").map(w => w[0]).slice(0, 2).join("");
 
   const stats = [
-    { label: "Class Rank",    value: scored ? `#${student.rank}` : "—",             sub: scored ? "of class" : "not ranked" },
-    { label: "Average Score", value: scored ? `${pct}%` : "—",                      sub: "overall" },
-    { label: "Highest Marks", value: scored ? (student.highest_marks ?? "—") : "—", sub: "best score" },
-    { label: "Assessments",   value: `${student.total_assessed}/${totalAssessments}`, sub: "attempted" },
+    { label: "Class Rank",  value: scored ? `#${student.rank}` : "—", sub: viewLabel },
+    { label: "Average",     value: scored ? `${pct}%` : "—",          sub: viewLabel },
+    { label: "Best",        value: student.best ? `${student.best.mark.percent}%` : "—",
+      sub: student.best ? (student.best.test.exam_name || student.best.test.title) : "—" },
+    { label: "Tests taken", value: `${student.taken}/${tests.length}`, sub: student.absent ? `${student.absent} absent` : "attempted" },
   ];
+  // Every mark in this view, newest first: the detail behind the averages,
+  // and where the weekly summary column leads.
+  const allMarks = (student.marks || [])
+    .map((m) => ({ m, t: tests.find((t) => t.assessment_id === m.assessment_id) }))
+    .filter((x) => x.t)
+    .sort((a, b) => String(b.t.date || "").localeCompare(String(a.t.date || "")));
 
   return (
     <div className="bg-white rounded-2xl p-6 space-y-5"
@@ -222,6 +232,39 @@ function StudentSpotlight({ student, totalAssessments, subject, onBack }) {
         ))}
       </div>
 
+      {/* Every mark */}
+      {allMarks.length > 0 && (
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-widest mb-2" style={{ color: "#94A3B8" }}>
+            Marks · {allMarks.length} tests
+          </p>
+          <div className="max-h-64 overflow-y-auto rounded-xl" style={{ border: "1px solid #E2E8F0" }}>
+            {allMarks.map(({ m, t }) => {
+              const c = scoreColor(m.percent);
+              return (
+                <div key={t.assessment_id} className="flex items-center justify-between gap-3 px-3 py-2 text-xs"
+                  style={{ borderBottom: "1px solid #F1F5F9" }}>
+                  <div className="min-w-0">
+                    <p className="font-semibold truncate" style={{ color: "#0F172A" }}>
+                      {t.group === "weekly" ? t.title : (t.exam_name || t.title)}
+                    </p>
+                    <p style={{ color: "#94A3B8" }}>{[t.subject, shortDate(t.date)].filter(Boolean).join(" · ")}</p>
+                  </div>
+                  {m.absent ? (
+                    <span className="font-semibold" style={{ color: "#94A3B8" }}>AB</span>
+                  ) : (
+                    <span className="shrink-0 font-semibold whitespace-nowrap">
+                      <span style={{ color: "#0F172A" }}>{fmtMarks(m.marks)}/{fmtMarks(t.max_marks)}</span>
+                      <span className="ml-2 px-1.5 py-0.5 rounded" style={{ background: c.bg, color: c.color }}>{m.percent}%</span>
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Grade band strip */}
       <div>
         <p className="text-[10px] font-bold uppercase tracking-widest mb-2" style={{ color: "#94A3B8" }}>Grade Bands</p>
@@ -248,12 +291,57 @@ function StudentSpotlight({ student, totalAssessments, subject, onBack }) {
   );
 }
 
+/* ── Rank badge (gold / silver / bronze for 1–3) ─── */
+// The medal emoji rendered as "?" on some machines; a coloured number always
+// renders and still reads as a podium.
+const RANK_STYLE = [
+  { bg: "linear-gradient(135deg,#FCD34D,#F59E0B)", color: "white" },
+  { bg: "linear-gradient(135deg,#E5E7EB,#9CA3AF)", color: "white" },
+  { bg: "linear-gradient(135deg,#FDBA74,#EA580C)", color: "white" },
+];
+function RankBadge({ rank, size = "w-7 h-7 text-xs" }) {
+  if (rank == null) return <span className="text-xs" style={{ color: "#CBD5E1" }}>—</span>;
+  const st = RANK_STYLE[rank - 1] || { bg: "#F1F5F9", color: "#64748B" };
+  return (
+    <span className={`inline-flex items-center justify-center rounded-full font-bold ${size}`}
+      style={{ background: st.bg, color: st.color }}>{rank}</span>
+  );
+}
+
+/* ── Chip row ────────────────────────────────────── */
+function Chips({ label, options, value, onChange }) {
+  if (options.length <= 1) return null;
+  return (
+    <div className="flex items-center gap-2 flex-wrap" role="group" aria-label={label}>
+      <span className="text-xs font-semibold" style={{ color: "#94A3B8" }}>{label}:</span>
+      {options.map((o) => {
+        const active = value === o.value;
+        return (
+          <button key={o.value} type="button" aria-pressed={active} onClick={() => onChange(o.value)}
+            className="px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-all"
+            style={{ background: active ? "#6366F1" : "#EEF2FF", color: active ? "white" : "#6366F1",
+                     border: `1px solid ${active ? "#6366F1" : "transparent"}` }}>
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /* ── Podium config ───────────────────────────────── */
 const PODIUM_CONFIG = [
-  { medal: "🥇", ring: "2px solid #F59E0B", bg: "linear-gradient(135deg,#FFFBEB,#FEF3C7)", textColor: "#D97706", size: "w-12 h-12", text: "text-xl" },
-  { medal: "🥈", ring: "2px solid #9CA3AF", bg: "linear-gradient(135deg,#F9FAFB,#F3F4F6)", textColor: "#6B7280", size: "w-10 h-10", text: "text-base" },
-  { medal: "🥉", ring: "2px solid #F97316", bg: "linear-gradient(135deg,#FFF7ED,#FFEDD5)", textColor: "#EA580C", size: "w-9 h-9",  text: "text-sm"  },
+  { ring: "2px solid #F59E0B", bg: "linear-gradient(135deg,#FFFBEB,#FEF3C7)", textColor: "#D97706", size: "w-12 h-12" },
+  { ring: "2px solid #9CA3AF", bg: "linear-gradient(135deg,#F9FAFB,#F3F4F6)", textColor: "#6B7280", size: "w-10 h-10" },
+  { ring: "2px solid #F97316", bg: "linear-gradient(135deg,#FFF7ED,#FFEDD5)", textColor: "#EA580C", size: "w-9 h-9"  },
 ];
+
+const initialsOf = (name) => name.split(" ").map(w => w[0]).slice(0, 2).join("");
+
+// Sticky cells keep Student on the left and Average on the right in view
+// while the test columns scroll sideways.
+const STICKY_LEFT  = { position: "sticky", left: 0,  zIndex: 1 };
+const STICKY_RIGHT = { position: "sticky", right: 0, zIndex: 1, boxShadow: "-6px 0 8px -6px rgba(15,23,42,0.12)" };
 
 /* ── Main page ───────────────────────────────────── */
 export default function ReportsPage() {
@@ -263,7 +351,10 @@ export default function ReportsPage() {
   const [page,            setPage]            = useState(1);
   const [section,         setSection]         = useState("");
   const [sortBy,          setSortBy]          = useState("rank");
-  const [selectedStudent, setSelectedStudent] = useState(null);
+  const [view,            setView]            = useState(null);   // null = first group that has tests
+  const [subjectFilter,   setSubjectFilter]   = useState("");
+  const [month,           setMonth]           = useState(null);   // weekly view; null = latest
+  const [selectedId,      setSelectedId]      = useState(null);
   const [classAiText,     setClassAiText]     = useState(null);
   const [classAiLoading,  setClassAiLoading]  = useState(false);
 
@@ -315,45 +406,59 @@ export default function ReportsPage() {
   }, []);
 
   const students = report?.students || [];
-  const totalAssessments = report?.total_assessments || 0;
-  const sections = [...new Set(
-    students.map((student) => (student.section || "").trim()).filter(Boolean)
-  )].sort();
-  const sectionStudents = section
-    ? students.filter((student) => (student.section || "").trim() === section)
-    : students;
-  const rankedStudents = section
-    ? [...sectionStudents]
-      .sort((a, b) =>
-        (b.average_percent ?? 0) - (a.average_percent ?? 0) ||
-        a.roll_number.localeCompare(b.roll_number)
-      )
-      .map((student, index) => ({ ...student, rank: index + 1 }))
-    : sectionStudents;
+  const allTests = report?.tests || [];
 
-  const filtered = rankedStudents
-    .filter(s =>
-      s.name.toLowerCase().includes(search.toLowerCase()) ||
-      s.roll_number.toLowerCase().includes(search.toLowerCase())
-    )
+  /* ── Which tests are on screen ─────────────────── */
+  const subjects = [...new Set(allTests.map(t => t.subject).filter(Boolean))].sort();
+  const tests = subjectFilter ? allTests.filter(t => t.subject === subjectFilter) : allTests;
+  const viewOptions = VIEWS
+    .map(v => ({ ...v, count: v.value === "all" ? tests.length : tests.filter(t => t.group === v.value).length }))
+    .filter(v => v.value === "all" || v.count > 0);
+  const activeView = viewOptions.some(v => v.value === view) ? view : (viewOptions[0]?.value || "all");
+  const isGrid = activeView !== "all";
+
+  const groupTests = isGrid ? tests.filter(t => t.group === activeView) : [];
+  const months = activeView === "weekly" ? [...new Set(groupTests.map(monthKey))].sort().reverse() : [];
+  const activeMonth = months.includes(month) ? month : months[0];
+  const columns = activeView === "weekly" ? groupTests.filter(t => monthKey(t) === activeMonth) : groupTests;
+  // In the PT / term views the weekly tests collapse into one summary column.
+  const weeklyTests = isGrid && activeView !== "weekly" ? tests.filter(t => t.group === "weekly") : [];
+  const showSubject = !subjectFilter && subjects.length > 1;
+  const viewLabel = isGrid
+    ? `${VIEWS.find(v => v.value === activeView)?.label}${activeView === "weekly" && activeMonth ? ` · ${monthLabel(activeMonth)}` : ""}`
+    : "All tests";
+
+  /* ── Each student's numbers for this view ──────── */
+  const sections = [...new Set(students.map(s => (s.section || "").trim()).filter(Boolean))].sort();
+  const sectionStudents = section ? students.filter(s => (s.section || "").trim() === section) : students;
+  const scoredTests = isGrid ? columns : tests;
+  const ranked = rank(sectionStudents.map(s => ({
+    ...s,
+    ...summarise(s, scoredTests),
+    weekly: weeklyTests.length ? summarise(s, weeklyTests) : null,
+  })));
+
+  const q = search.trim().toLowerCase();
+  const filtered = ranked
+    .filter(s => !q || s.name.toLowerCase().includes(q) || String(s.roll_number).toLowerCase().includes(q))
     .sort((a, b) => {
-      if (sortBy === "rank") return a.rank - b.rank;
       if (sortBy === "name") return a.name.localeCompare(b.name);
-      return (b.average_percent ?? 0) - (a.average_percent ?? 0);
+      return (a.rank ?? 1e9) - (b.rank ?? 1e9);
     });
 
-  const top3 = [...rankedStudents].sort((a, b) => a.rank - b.rank).slice(0, 3);
+  const top3 = ranked.filter(s => s.rank != null).slice(0, 3);
+  const weeklyClassAvg = averageOf(filtered.map(s => ({ avg: s.weekly?.avg ?? null })));
+  const selected = selectedId != null ? ranked.find(s => s.student_id === selectedId) : null;
 
-  // Twelve rows a page, over the filtered and sorted list so the page follows
-  // whichever order is on screen. The podium above stays put — it is a summary
-  // of the whole class, not the first three rows of this table.
   const totalPages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
   const safePage   = Math.min(page, totalPages);
   const visible    = filtered.slice((safePage - 1) * PER_PAGE, safePage * PER_PAGE);
 
-  const handleSelect = (s) => {
-    setSelectedStudent(prev => prev?.student_id === s.student_id ? null : s);
-  };
+  const resetPage = (fn) => (v) => { fn(v); setPage(1); };
+  const handleSelect = (s) => setSelectedId(prev => (prev === s.student_id ? null : s.student_id));
+
+  const th = "px-3 py-3 text-[10px] font-bold uppercase tracking-widest whitespace-nowrap";
+  const headBg = "#EEF2FF";
 
   return (
     <div className="max-w-7xl mx-auto space-y-6 animate-fade-in">
@@ -371,9 +476,9 @@ export default function ReportsPage() {
         <div className="flex items-center justify-between pl-10">
           <p className="text-sm" style={{ color: "#94A3B8" }}>
             {report?.class_name ? `Class ${report.class_name}` : ""}{report?.section ? ` — Section ${report.section}` : ""} &nbsp;·&nbsp;
-            <span className="font-semibold" style={{ color: "#6366F1" }}>{report?.total_assessments || 0}</span> assessments ·{" "}
+            <span className="font-semibold" style={{ color: "#6366F1" }}>{allTests.length}</span> tests ·{" "}
             <span className="font-semibold" style={{ color: "#6366F1" }}>{report?.total_students || 0}</span> students
-            &nbsp;·&nbsp; <span className="text-xs">Click a student to see their spotlight</span>
+            &nbsp;·&nbsp; <span className="text-xs">Click a student to see all their marks</span>
           </p>
           <button onClick={handleClassAnalytics} disabled={classAiLoading}
             className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer transition-all shrink-0"
@@ -392,28 +497,26 @@ export default function ReportsPage() {
           <div className="w-10 h-10 rounded-full ai-gradient animate-pulse" />
           <p className="text-sm" style={{ color: "#94A3B8" }}>Loading report…</p>
         </div>
+      ) : allTests.length === 0 ? (
+        /* No tests recorded — a podium here would award medals for nothing. */
+        <div className="bg-white rounded-2xl p-8 text-center"
+          style={{ border: "1px solid rgba(99,102,241,0.12)" }}>
+          <p className="text-sm font-semibold mb-1" style={{ color: "#0F172A" }}>No assessments recorded yet</p>
+          <p className="text-xs" style={{ color: "#94A3B8" }}>
+            Ranks, averages and marks appear here once assessments are recorded for this class.
+          </p>
+        </div>
       ) : (
         <>
           {/* ── Spotlight OR Podium ─────────────────────── */}
-          {selectedStudent ? (
+          {selected ? (
             <StudentSpotlight
-              student={selectedStudent}
-              totalAssessments={totalAssessments}
+              student={selected}
+              tests={tests}
+              viewLabel={viewLabel}
               subject={subject}
-              onBack={() => setSelectedStudent(null)}
+              onBack={() => setSelectedId(null)}
             />
-          ) : totalAssessments === 0 ? (
-            /* No assessments recorded — a podium here would award medals for
-               nothing. Say why the numbers are empty instead. */
-            <div className="bg-white rounded-2xl p-8 text-center"
-              style={{ border: "1px solid rgba(99,102,241,0.12)" }}>
-              <p className="text-sm font-semibold mb-1" style={{ color: "#0F172A" }}>
-                No assessments recorded yet
-              </p>
-              <p className="text-xs" style={{ color: "#94A3B8" }}>
-                Ranks, averages and grades appear here once assessments are recorded for this class.
-              </p>
-            </div>
           ) : (
             top3.length >= 1 && (
               <div className="grid grid-cols-3 gap-4">
@@ -426,18 +529,18 @@ export default function ReportsPage() {
                       onClick={() => handleSelect(s)}
                       className="flex flex-col items-center text-center p-5 rounded-2xl transition-all cursor-pointer"
                       style={{ background: cfg.bg, border: cfg.ring, boxShadow: origIdx === 0 ? "0 8px 24px rgba(245,158,11,0.2)" : "none" }}
-                      onMouseEnter={e => { e.currentTarget.style.transform = "translateY(-3px)"; e.currentTarget.style.boxShadow = "0 12px 30px rgba(99,102,241,0.15)"; }}
-                      onMouseLeave={e => { e.currentTarget.style.transform = "translateY(0)"; e.currentTarget.style.boxShadow = origIdx === 0 ? "0 8px 24px rgba(245,158,11,0.2)" : "none"; }}>
-                      <span className={cfg.text + " mb-2"}>{cfg.medal}</span>
+                      onMouseEnter={e => { e.currentTarget.style.transform = "translateY(-3px)"; }}
+                      onMouseLeave={e => { e.currentTarget.style.transform = "translateY(0)"; }}>
+                      <span className="mb-2"><RankBadge rank={s.rank} size="w-8 h-8 text-sm" /></span>
                       <div className={`${cfg.size} rounded-full flex items-center justify-center font-bold text-white mb-2 shrink-0`}
                         style={{ background: "linear-gradient(135deg,#6366F1,#8B5CF6)" }}>
-                        {s.name.split(" ").map(w => w[0]).slice(0, 2).join("")}
+                        {initialsOf(s.name)}
                       </div>
                       <p className="text-xs font-bold leading-tight mb-0.5" style={{ color: "#0F172A" }}>{s.name}</p>
                       <p className="text-[10px] font-mono mb-1.5" style={{ color: "#94A3B8" }}>{s.roll_number}</p>
                       <span className="px-2.5 py-0.5 rounded-full text-xs font-bold"
                         style={{ background: "white", color: cfg.textColor, border: `1px solid ${cfg.textColor}40` }}>
-                        {s.average_percent}%
+                        {s.avg}%
                       </span>
                     </button>
                   );
@@ -446,130 +549,196 @@ export default function ReportsPage() {
             )
           )}
 
-          {/* ── Controls ───────────────────────────────── */}
-          <div className="flex flex-col sm:flex-row gap-3">
-            <div className="relative flex-1">
-              <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: "#94A3B8" }}
-                fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0" />
-              </svg>
-              <input
-                value={search}
-                onChange={e => { setSearch(e.target.value); setPage(1); }}
-                placeholder="Search student by name or roll…"
-                className="w-full pl-9 pr-4 py-2.5 text-sm rounded-xl focus:outline-none transition-all"
-                style={{ border: "1.5px solid #E2E8F0", background: "white", color: "#0F172A" }}
-                onFocus={e => { e.target.style.border = "1.5px solid #6366F1"; e.target.style.boxShadow = "0 0 0 3px rgba(99,102,241,0.1)"; }}
-                onBlur={e  => { e.target.style.border = "1.5px solid #E2E8F0"; e.target.style.boxShadow = "none"; }}
+          {/* ── Filters ─────────────────────────────────── */}
+          <div className="bg-white rounded-2xl p-4 space-y-3" style={{ border: "1px solid rgba(99,102,241,0.1)" }}>
+            <Chips label="Exam" value={activeView} onChange={resetPage(setView)}
+              options={viewOptions.map(v => ({ value: v.value, label: `${v.label} · ${v.count}` }))} />
+            {activeView === "weekly" && (
+              <Chips label="Month" value={activeMonth} onChange={resetPage(setMonth)}
+                options={months.map(m => ({ value: m, label: monthLabel(m) }))} />
+            )}
+            <Chips label="Subject" value={subjectFilter} onChange={resetPage(setSubjectFilter)}
+              options={[{ value: "", label: "All subjects" }, ...subjects.map(x => ({ value: x, label: x }))]} />
+            <SectionFilter students={students} value={section} onChange={resetPage(setSection)} />
+            <div className="flex flex-col sm:flex-row gap-3">
+              <div className="relative flex-1">
+                <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: "#94A3B8" }}
+                  fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0" />
+                </svg>
+                <input
+                  value={search}
+                  onChange={e => { setSearch(e.target.value); setPage(1); }}
+                  placeholder="Search student by name or roll…"
+                  className="w-full pl-9 pr-4 py-2.5 text-sm rounded-xl focus:outline-none transition-all"
+                  style={{ border: "1.5px solid #E2E8F0", background: "white", color: "#0F172A" }}
+                />
+              </div>
+              <Select
+                value={sortBy}
+                onChange={(value) => { setSortBy(value); setPage(1); }}
+                options={[
+                  { value: "rank", label: "Sort by Rank" },
+                  { value: "name", label: "Sort by Name" },
+                ]}
+                aria-label="Sort students"
               />
             </div>
-            <Select
-              value={sortBy}
-              onChange={(value) => { setSortBy(value); setPage(1); }}
-              options={[
-                { value: "rank", label: "Sort by Rank" },
-                { value: "avg", label: "Sort by Average" },
-                { value: "name", label: "Sort by Name" },
-              ]}
-              aria-label="Sort students"
-            />
           </div>
 
-          <SectionFilter
-            students={students}
-            value={section}
-            onChange={(next) => { setSection(next); setPage(1); }}
-          />
-
-          {/* ── Full Table ──────────────────────────────── */}
-          <div className="bg-white rounded-2xl overflow-hidden"
-            style={{ border: "1px solid rgba(99,102,241,0.1)" }}>
+          {/* ── Table ───────────────────────────────────── */}
+          <div className="bg-white rounded-2xl overflow-hidden" style={{ border: "1px solid rgba(99,102,241,0.1)" }}>
+            {isGrid && columns.length === 0 ? (
+              <p className="text-sm text-center py-10" style={{ color: "#94A3B8" }}>No tests in this view.</p>
+            ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full text-sm" style={{ borderCollapse: "separate", borderSpacing: 0 }}>
                 <thead>
-                  <tr style={{ background: "linear-gradient(135deg,#EEF2FF,#F5F3FF)", borderBottom: "1px solid rgba(99,102,241,0.1)" }}>
-                    {[
-                      { label: "Rank",        cls: "text-center w-12" },
-                      { label: "Student",     cls: "text-left" },
-                      ...(sections.length > 1 ? [{ label: "Section", cls: "text-center" }] : []),
-                      { label: "Assessed",    cls: "text-center" },
-                      { label: "Avg Marks",   cls: "text-right" },
-                      { label: "High",        cls: "text-right w-12" },
-                      { label: "Low",         cls: "text-right w-12" },
-                      { label: "Performance", cls: "w-40" },
-                    ].map(h => (
-                      <th key={h.label} className={`px-4 py-3.5 text-[10px] font-bold uppercase tracking-widest ${h.cls}`}
-                        style={{ color: "#6366F1" }}>{h.label}</th>
-                    ))}
+                  <tr style={{ background: headBg }}>
+                    <th className={`${th} text-center w-12`} style={{ color: "#6366F1" }}>#</th>
+                    <th className={`${th} text-left`} style={{ color: "#6366F1", ...STICKY_LEFT, background: headBg }}>Student</th>
+                    {sections.length > 1 && <th className={`${th} text-center`} style={{ color: "#6366F1" }}>Sec</th>}
+                    {isGrid ? (
+                      <>
+                        {columns.map(t => {
+                          const l = testLabel(t, showSubject);
+                          return (
+                            <th key={t.assessment_id} className="px-3 py-2.5 text-center min-w-[104px]" style={{ color: "#6366F1" }}
+                              title={[t.title, t.subject, t.date].filter(Boolean).join(" · ")}>
+                              <span className="block text-[11px] font-bold truncate max-w-[140px] mx-auto">{l.name}</span>
+                              <span className="block text-[10px] font-medium normal-case" style={{ color: "#A5B4FC" }}>{l.sub}</span>
+                            </th>
+                          );
+                        })}
+                        {weeklyTests.length > 0 && (
+                          <th className="px-3 py-2.5 text-center min-w-[110px]" style={{ color: "#6366F1" }}>
+                            <span className="block text-[11px] font-bold">Weekly</span>
+                            <span className="block text-[10px] font-medium" style={{ color: "#A5B4FC" }}>{weeklyTests.length} tests · avg</span>
+                          </th>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <th className={`${th} text-center`} style={{ color: "#6366F1" }}>Tests</th>
+                        <th className={`${th} text-left`} style={{ color: "#6366F1" }}>Best</th>
+                        <th className={`${th} text-left`} style={{ color: "#6366F1" }}>Lowest</th>
+                      </>
+                    )}
+                    <th className={`${th} text-left w-44`} style={{ color: "#6366F1", ...STICKY_RIGHT, background: headBg }}>Average</th>
                   </tr>
                 </thead>
                 <tbody>
                   {visible.map(s => {
-                    // Ranks are still numbered 1..N when nobody has been
-                    // assessed, so guard the medals on an actual score.
-                    const isTop3    = s.rank <= 3 && s.total_assessed > 0;
-                    const isActive  = selectedStudent?.student_id === s.student_id;
+                    const isActive = selectedId === s.student_id;
+                    const rowBg = isActive ? "#F5F7FF" : "white";
                     return (
-                      <tr key={s.student_id}
-                        onClick={() => handleSelect(s)}
-                        className="cursor-pointer transition-colors"
-                        style={{
-                          borderBottom: "1px solid #F1F5F9",
-                          borderLeft: isActive ? "3px solid #6366F1" : "3px solid transparent",
-                          background: isActive ? "#EEF2FF40" : "transparent",
-                        }}
-                        onMouseEnter={e => { if (!isActive) e.currentTarget.style.background = "#EEF2FF30"; }}
-                        onMouseLeave={e => { if (!isActive) e.currentTarget.style.background = "transparent"; }}>
-
-                        {/* Rank */}
-                        <td className="px-4 py-3 text-center">
-                          {isTop3 ? (
-                            <span className="text-base">{"🥇🥈🥉"[s.rank - 1]}</span>
-                          ) : (
-                            <span className="inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-semibold"
-                              style={{ background: "#F1F5F9", color: "#64748B" }}>{s.rank}</span>
-                          )}
+                      <tr key={s.student_id} onClick={() => handleSelect(s)} className="cursor-pointer"
+                        style={{ background: rowBg }}>
+                        <td className="px-3 py-3 text-center" style={{ borderBottom: "1px solid #F1F5F9" }}>
+                          <RankBadge rank={s.rank} />
                         </td>
-
-                        {/* Student */}
-                        <td className="px-5 py-3">
-                          <div className="flex items-center gap-2.5">
+                        <td className="px-3 py-3" style={{ borderBottom: "1px solid #F1F5F9", ...STICKY_LEFT, background: rowBg,
+                          borderLeft: isActive ? "3px solid #6366F1" : "3px solid transparent" }}>
+                          <div className="flex items-center gap-2.5 min-w-[150px]">
                             <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0"
-                              style={{ background: isTop3 ? "linear-gradient(135deg,#F59E0B,#EF4444)" : "linear-gradient(135deg,#6366F1,#8B5CF6)" }}>
-                              {s.name.split(" ").map(w => w[0]).slice(0, 2).join("")}
-                            </div>
-                            <div>
-                              <p className="font-semibold" style={{ color: "#0F172A" }}>{s.name}</p>
+                              style={{ background: "linear-gradient(135deg,#6366F1,#8B5CF6)" }}>{initialsOf(s.name)}</div>
+                            <div className="min-w-0">
+                              <p className="font-semibold truncate" style={{ color: "#0F172A" }}>{s.name}</p>
                               <p className="text-xs font-mono" style={{ color: "#94A3B8" }}>{s.roll_number}</p>
                             </div>
                           </div>
                         </td>
-
                         {sections.length > 1 && (
-                          <td className="px-4 py-3 text-center text-xs font-semibold" style={{ color: "#7C3AED" }}>
+                          <td className="px-3 py-3 text-center text-xs font-semibold" style={{ color: "#7C3AED", borderBottom: "1px solid #F1F5F9" }}>
                             {s.section || "—"}
                           </td>
                         )}
-
-                        <td className="px-4 py-3 text-center text-xs" style={{ color: "#94A3B8" }}>{s.total_assessed}</td>
-                        <td className="px-4 py-3 text-right font-semibold" style={{ color: "#0F172A" }}>
-                          {s.average_marks != null ? s.average_marks : "—"}
-                        </td>
-                        <td className="px-4 py-3 text-right text-xs font-semibold" style={{ color: "#10B981" }}>
-                          {s.highest_marks ?? "—"}
-                        </td>
-                        <td className="px-4 py-3 text-right text-xs font-semibold" style={{ color: "#EF4444" }}>
-                          {s.lowest_marks ?? "—"}
-                        </td>
-                        <td className="px-5 py-3">
-                          <PercentBar value={s.average_percent} />
+                        {isGrid ? (
+                          <>
+                            {columns.map(t => {
+                              const m = s.byTest.get(t.assessment_id);
+                              const c = scoreColor(m?.percent);
+                              return (
+                                <td key={t.assessment_id} className="px-3 py-3 text-center whitespace-nowrap" style={{ borderBottom: "1px solid #F1F5F9" }}
+                                  title={m && !m.absent ? `${fmtMarks(m.marks)} / ${fmtMarks(t.max_marks)}` : undefined}>
+                                  {!m ? <span style={{ color: "#CBD5E1" }}>—</span>
+                                    : m.absent ? <span className="text-xs font-semibold" style={{ color: "#94A3B8" }}>AB</span>
+                                    : (
+                                      <>
+                                        <span className="font-semibold" style={{ color: "#0F172A" }}>{fmtMarks(m.marks)}</span>
+                                        <span className="ml-1.5 px-1.5 py-0.5 rounded text-[11px] font-semibold"
+                                          style={{ background: c.bg, color: c.color }}>{m.percent}%</span>
+                                      </>
+                                    )}
+                                </td>
+                              );
+                            })}
+                            {weeklyTests.length > 0 && (
+                              <td className="px-3 py-3 text-center whitespace-nowrap text-xs" style={{ borderBottom: "1px solid #F1F5F9" }}>
+                                {s.weekly?.avg != null ? (
+                                  <span className="font-semibold" style={{ color: scoreColor(s.weekly.avg).color }}>
+                                    {s.weekly.avg}% <span style={{ color: "#A5B4FC" }}>▸</span>
+                                  </span>
+                                ) : <span style={{ color: "#CBD5E1" }}>—</span>}
+                              </td>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            <td className="px-3 py-3 text-center text-xs" style={{ color: "#64748B", borderBottom: "1px solid #F1F5F9" }}>
+                              {s.taken}{s.absent ? <span style={{ color: "#94A3B8" }}> · {s.absent} AB</span> : null}
+                            </td>
+                            {[s.best, s.low].map((b, i) => (
+                              <td key={i} className="px-3 py-3 text-xs whitespace-nowrap" style={{ borderBottom: "1px solid #F1F5F9" }}
+                                title={b ? `${fmtMarks(b.mark.marks)} / ${fmtMarks(b.test.max_marks)}` : undefined}>
+                                {b ? (
+                                  <>
+                                    <span className="font-semibold" style={{ color: scoreColor(b.mark.percent).color }}>{b.mark.percent}%</span>
+                                    <span className="ml-1.5" style={{ color: "#94A3B8" }}>
+                                      {b.test.group === "weekly" ? b.test.title : (b.test.exam_name || b.test.title)}
+                                    </span>
+                                  </>
+                                ) : <span style={{ color: "#CBD5E1" }}>—</span>}
+                              </td>
+                            ))}
+                          </>
+                        )}
+                        <td className="px-3 py-3" style={{ borderBottom: "1px solid #F1F5F9", ...STICKY_RIGHT, background: rowBg }}>
+                          <PercentBar value={s.avg} />
                         </td>
                       </tr>
                     );
                   })}
                 </tbody>
+                {isGrid && filtered.length > 0 && (
+                  <tfoot>
+                    <tr style={{ background: "#F8FAFC" }}>
+                      <td />
+                      <td className="px-3 py-3 text-xs font-bold" style={{ color: "#475569", ...STICKY_LEFT, background: "#F8FAFC" }}>
+                        Class average
+                      </td>
+                      {sections.length > 1 && <td />}
+                      {columns.map(t => {
+                        const a = testAverage(filtered, t);
+                        return (
+                          <td key={t.assessment_id} className="px-3 py-3 text-center text-xs font-bold"
+                            style={{ color: scoreColor(a).color }}>{a != null ? `${a}%` : "—"}</td>
+                        );
+                      })}
+                      {weeklyTests.length > 0 && (
+                        <td className="px-3 py-3 text-center text-xs font-bold" style={{ color: "#475569" }}>
+                          {weeklyClassAvg != null ? `${weeklyClassAvg}%` : "—"}
+                        </td>
+                      )}
+                      <td className="px-3 py-3 text-xs font-bold" style={{ color: "#475569", ...STICKY_RIGHT, background: "#F8FAFC" }}>
+                        {averageOf(filtered) != null ? `${averageOf(filtered)}%` : "—"}
+                      </td>
+                    </tr>
+                  </tfoot>
+                )}
               </table>
             </div>
+            )}
           </div>
 
           {filtered.length > 0 && (
