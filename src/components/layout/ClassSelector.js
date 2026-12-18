@@ -31,7 +31,7 @@ export default function ClassSelector() {
         onChange={switchClass}
         options={classes.map((option) => ({
           value: option.class_id,
-          label: `${label(option)}${option.is_primary ? " ★" : ""}`,
+          label: label(option),
         }))}
         className="text-xs font-medium rounded-full"
         size="sm"
