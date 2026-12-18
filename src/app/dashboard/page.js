@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import Modal from "@/components/ui/Modal";
 import SubmissionsModal from "@/components/assignments/SubmissionsModal";
 import { withClass } from "@/lib/activeClass";
 import { useAuth } from "@/context/AuthContext";
@@ -69,9 +68,6 @@ export default function DashboardPage() {
   // #88: the card used to show only a count; clicking it now lists who
   // submitted and what they turned in.
   const [openAssignment, setOpenAssignment] = useState(null);
-  // "due" | "completion" | null — which alert card opened its full list.
-  const [listModal, setListModal] = useState(null);
-  const [listSearch, setListSearch] = useState("");
 
   useEffect(() => {
     const token = localStorage.getItem("swais_faculty_token");
@@ -110,12 +106,7 @@ export default function DashboardPage() {
     (a, b) => (b.totalStudents - b.submittedCount) - (a.totalStudents - a.submittedCount)
   );
 
-  // Closes the list first: the submissions view is itself a modal, and two of
-  // them stacked read as the app having lost its place.
-  const openSubmissions = (a) => {
-    setListModal(null);
-    setOpenAssignment({ id: a.id, title: a.title });
-  };
+  const openSubmissions = (a) => setOpenAssignment({ id: a.id, title: a.title });
 
   const dueRow = (a, className = "") => {
     const days = getDueDays(a.dueDate);
@@ -191,20 +182,23 @@ export default function DashboardPage() {
     );
 
   // Shown once anything is hidden. Between PREVIEW_MOBILE and PREVIEW only the
-  // phone is hiding rows, so on a laptop the button would point at a list the
+  // phone is hiding rows, so on a laptop the link would point at a list the
   // teacher can already see in full.
-  const viewAll = (rows, kind) => {
+  //
+  // Goes to the Assignments page. This used to open a pop-up list of the same
+  // rows, which crashed the dashboard on open ("This page couldn't load"): it
+  // read a variable, `shown`, that was never defined.
+  const viewAll = (rows) => {
     if (rows.length <= PREVIEW_MOBILE) return null;
     return (
-      <button
-        type="button"
-        onClick={() => { setListSearch(""); setListModal(kind); }}
-        className={`w-full mt-1 py-2.5 rounded-xl text-xs font-semibold cursor-pointer transition-colors ${rows.length > PREVIEW ? "" : "sm:hidden"}`}
+      <Link
+        href="/dashboard/assignments"
+        className={`block w-full mt-1 py-2.5 rounded-xl text-xs font-semibold text-center transition-colors ${rows.length > PREVIEW ? "" : "sm:hidden"}`}
         style={{ color: "#6366F1", background: "#EEF2FF" }}
         onMouseEnter={e => e.currentTarget.style.background = "#E0E7FF"}
         onMouseLeave={e => e.currentTarget.style.background = "#EEF2FF"}>
         View all {rows.length} →
-      </button>
+      </Link>
     );
   };
 
@@ -500,7 +494,7 @@ export default function DashboardPage() {
               <p className="text-sm text-center py-6" style={{ color: "#94A3B8" }}>No upcoming assignments.</p>
             )}
             {preview(dueSorted, dueRow, "hidden sm:flex")}
-            {viewAll(dueSorted, "due")}
+            {viewAll(dueSorted)}
           </div>
         </div>
 
@@ -531,56 +525,10 @@ export default function DashboardPage() {
               <p className="text-sm text-center py-6" style={{ color: "#94A3B8" }}>No submission data yet.</p>
             )}
             {preview(completionSorted, completionRow, "hidden sm:block")}
-            {viewAll(completionSorted, "completion")}
+            {viewAll(completionSorted)}
           </div>
         </div>
       </div>
-
-      {listModal && (() => {
-        const isDue = listModal === "due";
-        const rows  = isDue ? dueSorted : completionSorted;
-        const q     = listSearch.trim().toLowerCase();
-        const filteredRows = q
-          ? rows.filter(a =>
-              (a.title || "").toLowerCase().includes(q) ||
-              (a.subject || "").toLowerCase().includes(q))
-          : rows;
-        return (
-          <Modal
-            isOpen
-            onClose={() => setListModal(null)}
-            title={isDue ? "Due Date Alerts" : "Completion Alerts"}
-            maxWidth="max-w-xl"
-          >
-            <p className="text-xs mb-4" style={{ color: "#94A3B8" }}>
-              {rows.length} assignments, {isDue ? "soonest due first" : "most pending first"}
-            </p>
-
-            {/* A search box under ten rows is a control nobody needs. */}
-            {rows.length > 10 && (
-              <input
-                value={listSearch}
-                onChange={e => setListSearch(e.target.value)}
-                placeholder="Search by title or subject…"
-                className="w-full mb-4 px-3 py-2.5 text-sm rounded-xl focus:outline-none transition-all"
-                style={{ border: "1.5px solid #E2E8F0", background: "white", color: "#0F172A" }}
-                onFocus={e => { e.target.style.border = "1.5px solid #6366F1"; e.target.style.boxShadow = "0 0 0 3px rgba(99,102,241,0.1)"; }}
-                onBlur={e  => { e.target.style.border = "1.5px solid #E2E8F0"; e.target.style.boxShadow = "none"; }}
-              />
-            )}
-
-            {shown.length === 0 ? (
-              <p className="text-sm text-center py-8" style={{ color: "#94A3B8" }}>
-                Nothing matches “{listSearch}”.
-              </p>
-            ) : (
-              <div className="space-y-2.5">
-                {filteredRows.map(a => (isDue ? dueRow(a) : completionRow(a)))}
-              </div>
-            )}
-          </Modal>
-        );
-      })()}
 
       {openAssignment && (
         <SubmissionsModal

@@ -183,9 +183,11 @@ function PlanForm({ plan, onSave, saving, saved }) {
         .lp-doctype { text-align:center; font:700 10pt/1 inherit; color:#1c56a5;
                       letter-spacing:.22em; margin:2mm 0 4mm; }
         .lp-head { display:grid; grid-template-columns:repeat(3,1fr); gap:2.5mm 7mm; margin-bottom:4mm; }
-        .lp-f { display:flex; align-items:baseline; gap:2mm; min-width:0; }
-        .lp-f > label { font:700 8.6pt/1 inherit; color:#1c56a5; white-space:nowrap; flex:none; }
-        .lp-f > input { flex:1; min-width:0; border:0; border-bottom:1px solid #1c56a5; outline:0;
+        /* A long label ("Expected date of completion") may wrap so the input
+           keeps room for a full date (YYYY-MM-DD) instead of clipping it. */
+        .lp-f { display:flex; align-items:flex-end; gap:2mm; min-width:0; }
+        .lp-f > label { font:700 8.6pt/1.2 inherit; color:#1c56a5; flex:0 1 auto; }
+        .lp-f > input { flex:1 0 12ch; min-width:12ch; border:0; border-bottom:1px solid #1c56a5; outline:0;
                         background:transparent; font:400 10pt/1.4 inherit; color:#17233a; padding:0 1mm 1px; }
         .lp-f > input:focus { border-bottom-width:2px; background:#f3f7fd; }
         .lp-body { display:grid; grid-template-columns:1fr 1fr; border:1.2px solid #1c56a5; }
@@ -212,7 +214,7 @@ function PlanForm({ plan, onSave, saving, saved }) {
           .lp-head { grid-template-columns:1fr; gap:3mm; }
           .lp-f { flex-direction:column; align-items:stretch; gap:1mm; }
           .lp-f > label { font-size:8pt; white-space:normal; }
-          .lp-f > input { font-size:11pt; padding:1mm 1mm 1.5mm; }
+          .lp-f > input { flex:none; font-size:11pt; padding:1mm 1mm 1.5mm; }
           .lp-body { grid-template-columns:1fr; }
           .lp-col-l { border-right:0; border-bottom:1.2px solid #1c56a5; }
           .lp-split { grid-template-columns:1fr; }
