@@ -1128,6 +1128,15 @@ export default function AssessmentsPage() {
                 noun="students"
               />
 
+              <Pagination
+                page={safeMonthlyPage}
+                totalPages={monthlyTotalPages}
+                total={filteredMonthlyStudents.length}
+                perPage={PER_PAGE}
+                onChange={setMonthlyPage}
+                noun="students"
+              />
+
               {/* A student absent for one of four tests is scored out of the
                   three they sat, not all four — otherwise a day off reads as a
                   collapse in performance. */}
