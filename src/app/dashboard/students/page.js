@@ -87,6 +87,9 @@ function NotifyModal({ student, students, onClose }) {
   // This used to be `setSent(true)` and nothing else — the modal claimed the
   // parent had been notified while storing nothing and telling no one.
   const [failed, setFailed] = useState(0);
+  // Saved, but no parent account is linked to the child, so nobody sees it in
+  // the parent app's Communication Center (delivered_to = 0).
+  const [noParent, setNoParent] = useState(0);
 
   const handleSend = async () => {
     if (!message.trim() || sending || recipients.length === 0) return;
@@ -107,6 +110,7 @@ function NotifyModal({ student, students, onClose }) {
       );
       const bad = results.filter((x) => x.status === "rejected").length;
       setFailed(bad);
+      setNoParent(results.filter((x) => x.status === "fulfilled" && !x.value?.delivered_to).length);
       if (bad === results.length) {
         const first = results.find((x) => x.status === "rejected");
         setError(first?.reason?.message || "Could not send. Please try again.");
@@ -143,6 +147,14 @@ function NotifyModal({ student, students, onClose }) {
                 <span className="block mt-1 text-xs" style={{ color: "#B45309" }}>
                   {failed} could not be sent — most likely no parent on record.
                 </span>
+              )}
+              {noParent > 0 && (
+                <span className="block mt-1 text-xs" style={{ color: "#B45309" }}>
+                  {isBulk ? `${noParent} of them have` : "This student has"} no parent account in the parent app yet, so it won&apos;t show there.
+                </span>
+              )}
+              {noParent < recipients.length - failed && (
+                <span className="block mt-1 text-xs">It appears in the parent app&apos;s Communication Center, and replies come to your Messages.</span>
               )}
               </p>
               {!isBulk && recipients[0]?.guardian_phone && (
