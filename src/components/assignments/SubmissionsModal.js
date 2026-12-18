@@ -18,6 +18,7 @@
 import { useEffect, useState } from "react";
 import Modal from "@/components/ui/Modal";
 import { fetchAssignmentStudents, openSubmissionFile, saveSubmissionReview } from "@/lib/api";
+import SectionFilter from "@/components/ui/SectionFilter";
 
 const fmt = (d) =>
   d ? new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
@@ -29,6 +30,7 @@ export default function SubmissionsModal({ assignmentId, title, onClose }) {
   const [loading, setLoading] = useState(true);
   const [error, setError]     = useState("");
   const [tab, setTab]         = useState("submitted");
+  const [section, setSection] = useState("");
 
   // Per-row editing state, keyed by student. Keyed rather than a single
   // "currently editing" slot so a teacher can type in several rows before
@@ -96,7 +98,11 @@ export default function SubmissionsModal({ assignmentId, title, onClose }) {
       setData((prev) => prev && {
         ...prev,
         students: prev.students.map((row) =>
-          row.student_id === s.student_id ? { ...row, ...updated } : row),
+          // The review response carries no name, roll or section (they come
+          // back null), so keep the row's own rather than blanking them.
+          row.student_id === s.student_id
+            ? { ...row, ...updated, full_name: row.full_name, roll_no: row.roll_no, section: row.section }
+            : row),
       });
       setDrafts((all) => { const { [s.student_id]: _drop, ...rest } = all; return rest; });
       setSavedId(s.student_id);
@@ -107,7 +113,11 @@ export default function SubmissionsModal({ assignmentId, title, onClose }) {
     }
   };
 
-  const all = data?.students ?? [];
+  const everyone = data?.students ?? [];
+  // Section chips only show for a teacher with more than one section here.
+  const all = section
+    ? everyone.filter(s => (s.section || "").trim() === section)
+    : everyone;
   const submitted = all.filter(s => s.submitted_at);
   const pending   = all.filter(s => !s.submitted_at);
   const rows      = tab === "submitted" ? submitted : pending;
@@ -138,6 +148,9 @@ export default function SubmissionsModal({ assignmentId, title, onClose }) {
           <p className="text-sm py-8 text-center" style={{ color: "#DC2626" }}>{error}</p>
         ) : (
           <>
+            <div className="mb-3">
+              <SectionFilter students={everyone} value={section} onChange={setSection} />
+            </div>
             <div className="flex items-center gap-1 mb-3">
               {tabBtn("submitted", "Submitted", submitted.length)}
               {tabBtn("pending", "Not submitted", pending.length)}

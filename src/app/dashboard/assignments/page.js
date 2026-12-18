@@ -41,6 +41,9 @@ function formatDue(dueDate) {
   return new Date(y, m - 1, d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 }
 
+/** Submissions the teacher has not yet marked or given feedback on. */
+const needsReview = (a) => a.submitted > a.reviewed;
+
 /** completed | overdue | soon | later | none — one state per assignment. */
 function stateOf(a) {
   if (a.total > 0 && a.submitted >= a.total) return "completed";
@@ -73,6 +76,7 @@ const FILTERS = [
   { value: "all",       label: "All" },
   { value: "overdue",   label: "Overdue" },
   { value: "soon",      label: "Due soon" },
+  { value: "toReview",  label: "To review" },
   { value: "completed", label: "Completed" },
 ];
 
@@ -126,11 +130,14 @@ export default function AssignmentsPage() {
   );
 
   const counts = useMemo(() => {
-    const c = { all: assignments.length, overdue: 0, soon: 0, completed: 0, toReview: 0 };
+    // toReview counts assignments for the chip; pendingReviews counts papers
+    // for the tile.
+    const c = { all: assignments.length, overdue: 0, soon: 0, completed: 0, toReview: 0, pendingReviews: 0 };
     assignments.forEach((a) => {
       const s = stateOf(a);
       if (c[s] !== undefined) c[s] += 1;
-      c.toReview += Math.max(0, a.submitted - a.reviewed);
+      if (needsReview(a)) c.toReview += 1;
+      c.pendingReviews += Math.max(0, a.submitted - a.reviewed);
     });
     return c;
   }, [assignments]);
@@ -139,7 +146,8 @@ export default function AssignmentsPage() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return assignments
-      .filter((a) => filter === "all" || stateOf(a) === filter)
+      .filter((a) => filter === "all"
+        || (filter === "toReview" ? needsReview(a) : stateOf(a) === filter))
       .filter((a) => subject === "all" || a.subject === subject)
       .filter((a) => !q || a.title.toLowerCase().includes(q) || a.chapter.toLowerCase().includes(q))
       .sort((a, b) => {
@@ -160,7 +168,7 @@ export default function AssignmentsPage() {
     { label: "Assignments",         value: counts.all,      color: "#6366F1" },
     { label: "Overdue",             value: counts.overdue,  color: "#EF4444" },
     { label: `Due in ${SOON_DAYS} days`, value: counts.soon, color: "#D97706" },
-    { label: "Waiting for review",  value: counts.toReview, color: "#10B981" },
+    { label: "Waiting for review",  value: counts.pendingReviews, color: "#10B981" },
   ];
 
   return (
