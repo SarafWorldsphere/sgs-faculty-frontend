@@ -283,6 +283,18 @@ function AssignModal({ students: initialStudents, onClose, onSuccess }) {
   const [chapters, setChapters] = useState([]);
   // Selected students by default; the toggle sends it to the whole roll instead.
   const [entireClass, setEntireClass] = useState(false);
+  // "Entire class" used to name no class at all, and went to every section the
+  // teacher takes. It now says which class and sections, and a teacher with
+  // more than one section picks which of them get it.
+  const { activeClass } = useAuth();
+  const className = activeClass?.class_name || "this class";
+  const classSections = (activeClass?.sections ?? []).map(s => String(s).trim().toUpperCase()).filter(Boolean);
+  const [pickedSections, setPickedSections] = useState(classSections);
+  const toggleSection = (s) =>
+    setPickedSections(prev => prev.includes(s) ? prev.filter(x => x !== s) : [...prev, s].sort());
+  const sectionLabel = (list) => list.length
+    ? `${className} · Section ${list.join(", ")}`
+    : className;
   const [dueDate, setDueDate] = useState("");
   const [desc,    setDesc]    = useState("");
   const [done,    setDone]    = useState(false);
@@ -347,6 +359,10 @@ function AssignModal({ students: initialStudents, onClose, onSuccess }) {
 
   const handleAssign = async () => {
     if (!title.trim() || !dueDate || saving) return;
+    if (entireClass && classSections.length > 1 && pickedSections.length === 0) {
+      setError("Pick at least one section.");
+      return;
+    }
     if (missingWork) {
       setError("Add instructions or attach a file — a title on its own does not tell the student what to do.");
       return;
@@ -365,7 +381,9 @@ function AssignModal({ students: initialStudents, onClose, onSuccess }) {
           chapter_id: chapter ? Number(chapter) : null,
           due_date: dueDate,
           // Omitted = whole class; otherwise exactly the students in this modal.
-          ...(entireClass ? {} : { student_ids: students.map(st => st.student_id) }),
+          ...(entireClass
+            ? (pickedSections.length ? { sections: pickedSections } : {})
+            : { student_ids: students.map(st => st.student_id) }),
         }),
       });
       if (!res.ok) {
@@ -419,7 +437,7 @@ function AssignModal({ students: initialStudents, onClose, onSuccess }) {
               <p className="text-sm" style={{ color: "#94A3B8" }}>
                 <span className="font-semibold" style={{ color: "#6366F1" }}>{title}</span> assigned to{" "}
                 <span className="font-semibold">
-                  {entireClass ? "the whole class" : isBulk ? `${students.length} students` : (students[0]?.full_name ?? "the student")}
+                  {entireClass ? sectionLabel(pickedSections) : isBulk ? `${students.length} students` : (students[0]?.full_name ?? "the student")}
                 </span>
               </p>
               <p className="text-xs mt-1" style={{ color: "#94A3B8" }}>
@@ -462,7 +480,7 @@ function AssignModal({ students: initialStudents, onClose, onSuccess }) {
                 style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", maxHeight: "140px", overflowY: "auto" }}>
                 <div className="flex items-center justify-between mb-2">
                   <p className="text-[10px] font-bold uppercase tracking-widest" style={{ color: "#94A3B8" }}>
-                    {entireClass ? "Recipients: entire class" : `Recipients (${students.length})`}
+                    {entireClass ? `Recipients: ${sectionLabel(pickedSections)}` : `Recipients (${students.length})`}
                   </p>
                   <label className="flex items-center gap-1.5 text-[11px] font-medium cursor-pointer select-none" style={{ color: "#475569" }}>
                     <input type="checkbox" checked={entireClass} onChange={e => setEntireClass(e.target.checked)}
@@ -470,6 +488,23 @@ function AssignModal({ students: initialStudents, onClose, onSuccess }) {
                     Assign to entire class
                   </label>
                 </div>
+                {entireClass && classSections.length > 1 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-medium" style={{ color: "#475569" }}>Sections:</span>
+                    {classSections.map(s => {
+                      const on = pickedSections.includes(s);
+                      return (
+                        <button key={s} type="button" onClick={() => toggleSection(s)}
+                          className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold cursor-pointer transition-all"
+                          style={on
+                            ? { background: "#6366F1", color: "white", border: "1px solid #6366F1" }
+                            : { background: "white", color: "#475569", border: "1px solid #E2E8F0" }}>
+                          {s}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
                 {!entireClass && (
                   <div className="flex flex-wrap gap-1.5">
                     {students.map(s => (
