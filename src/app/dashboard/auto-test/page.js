@@ -13,14 +13,14 @@
  * sections and the marks are right whether or not the service has caught up.
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import ConfigStep from "@/components/autotest/ConfigStep";
 import ReviewStep from "@/components/autotest/ReviewStep";
 import PrintSheet from "@/components/autotest/PrintSheet";
 import SavedPapers from "@/components/autotest/SavedPapers";
 import Modal from "@/components/ui/Modal";
 import {
-  generateQuestionPaper, regenerateQuestion, saveQuestionPaper,
+  generateQuestionPaper, regenerateQuestion, saveQuestionPaper, fetchSchoolFeatures, fetchExamBlueprints,
 } from "@/lib/api";
 import { saveBlueprint } from "@/lib/savedBlueprints";
 import { questionTypeLabel } from "@/lib/testBlueprints";
@@ -211,7 +211,38 @@ function GeneratingStep({ config }) {
 
 /* ─── Page ────────────────────────────────────────────────── */
 
+/**
+ * Auto Test is switched per school (platform.tenant_features). The menu item
+ * is hidden when it is off; this covers someone opening the address directly.
+ */
 export default function AutoTestPage() {
+  const [enabled, setEnabled] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    fetchSchoolFeatures().then((f) => { if (alive) setEnabled(f.faculty_auto_test !== false); });
+    return () => { alive = false; };
+  }, []);
+  if (enabled === null) return null;
+  if (!enabled) {
+    return (
+      <div className="rounded-2xl p-6" style={{ background: "#fff", border: "1px solid #E2E8F0" }}>
+        <h1 className="text-lg font-bold" style={{ color: "#0F172A" }}>Auto Test</h1>
+        <p className="text-sm mt-1" style={{ color: "#64748B" }}>Auto Test is not enabled for this school.</p>
+      </div>
+    );
+  }
+  return <AutoTestScreen />;
+}
+
+function AutoTestScreen() {
+  // Formats set by the Principal Admin are locked, so personal saved
+  // blueprints (a way to reshape a paper) have nothing to offer.
+  const [formatsLocked, setFormatsLocked] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    fetchExamBlueprints().then((c) => { if (alive) setFormatsLocked(Boolean(c?.locked)); });
+    return () => { alive = false; };
+  }, []);
   const [step, setStep]           = useState(0);
   const [config, setConfig]       = useState(null);
   const [initial, setInitial]     = useState(null);   // a blueprint being reused
@@ -314,6 +345,8 @@ export default function AutoTestPage() {
         questionType: null,
         paperText: paper.paper_text ?? null,
         questions: paper.questions ?? null,
+        // Which format the paper follows; the backend keeps a copy of it.
+        testTypeId: config?.testType ?? null,
       });
       // A silent save keeps the paper without telling the screen it is
       // "saved". Flipping that state replaced the Save button with the
@@ -441,6 +474,7 @@ export default function AutoTestPage() {
         refreshKey={savedKey}
         onPrint={(paper, mode) => { handleSave(paper, { silent: true }); setPrinting({ paper, mode }); }}
         onUseBlueprint={useBlueprint}
+        showBlueprints={!formatsLocked}
       />
 
       <PrintSheet
