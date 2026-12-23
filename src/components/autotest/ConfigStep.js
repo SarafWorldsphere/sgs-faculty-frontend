@@ -37,18 +37,28 @@ import {
  * re-render this screen once they have arrived; a school with nothing
  * configured, or an unreachable API, simply keeps the defaults.
  */
-function useExamConfig() {
-  const [revision, setRevision] = useState(0);
+function useExamConfig(classId, onLoaded) {
+  const [state, setState] = useState({ revision: 0, locked: false, noneForClass: false });
   useEffect(() => {
     let alive = true;
-    fetchExamBlueprints()
+    // Asked again for each class: the Principal Admin sets formats per class.
+    fetchExamBlueprints(classId)
       .then((config) => {
-        if (alive && applyExamConfig(config)) setRevision((n) => n + 1);
+        if (!alive) return;
+        applyExamConfig(config);
+        onLoaded?.(config);
+        setState((prev) => ({
+          revision: prev.revision + 1,
+          locked: Boolean(config?.locked),
+          noneForClass: Boolean(config?.noneForClass),
+        }));
       })
       .catch(() => { /* defaults stand */ });
     return () => { alive = false; };
-  }, []);
-  return revision;
+    // onLoaded is read fresh through a ref by the caller; only the class matters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [classId]);
+  return state;
 }
 
 /**
@@ -98,6 +108,9 @@ function Eyebrow({ children }) {
   );
 }
 
+// A fixed number: same box, greyed, so it still reads as part of the table.
+const lockedBox = { background: "#F1F5F9", color: "#475569", cursor: "default" };
+
 const EMPTY_SYLLABUS = {
   classId: null, className: "", subjectId: null, subject: "",
   chapterIds: [], chapterNames: [],
@@ -105,9 +118,6 @@ const EMPTY_SYLLABUS = {
 
 export default function ConfigStep({ onGenerate, onSaveBlueprint, initial, syllabus: board = "State" }) {
   const supported = useSupportedTypes();
-  // Re-renders once this school's own test types have loaded.
-  useExamConfig();
-
   const [testType, setTestType] = useState(initial?.testType ?? "pt");
   const [examNo,   setExamNo]   = useState(initial?.examNo ?? "PT-1");
   const [syllabus, setSyllabus] = useState(EMPTY_SYLLABUS);
@@ -124,8 +134,26 @@ export default function ConfigStep({ onGenerate, onSaveBlueprint, initial, sylla
   const [minutes,  setMinutes]  = useState(initial?.minutes ?? 45);
   const [negative, setNegative] = useState(initial?.negativeMarking ?? false);
 
+  // This school's formats for the chosen class. When `locked`, the format is
+  // the Principal Admin's and nothing on this screen changes it.
+  const { locked, noneForClass } = useExamConfig(syllabus.classId, (config) => {
+    if (!config?.locked) return;
+    // Formats changed (a class was picked): keep the chosen one if this class
+    // has it, otherwise take the first, and reset the numbers to the format.
+    const id = TEST_TYPES.some((t) => t.id === testType) ? testType : TEST_TYPES[0]?.id;
+    if (!id) return;
+    setTestType(id);
+    setRows(rowsForTestType(id));
+    const next = testTypeById(id);
+    if (next.numbered?.length && !next.numbered.includes(examNo)) setExamNo(next.numbered[0]);
+    if (next.minutes) setMinutes(next.minutes);
+    const mcq = next.blueprint?.mcq;
+    if (next.group === "competitive" && mcq) { setQCount(mcq[0]); setQMarks(mcq[1]); }
+  });
+
   const type = testTypeById(testType);
   const isCompetitive = type.group === "competitive";
+
 
   // Changing the test type rebuilds the blueprint and the difficulty mix,
   // because both are properties of the kind of test being set.
@@ -135,6 +163,9 @@ export default function ConfigStep({ onGenerate, onSaveBlueprint, initial, sylla
     const next = testTypeById(id);
     setMix(next.group === "competitive" ? COMPETITIVE_MIX : DEFAULT_MIX);
     setMinutes(next.minutes);
+    if (next.numbered?.length) setExamNo(next.numbered[0]);
+    const mcq = next.blueprint?.mcq;
+    if (locked && next.group === "competitive" && mcq) { setQCount(mcq[0]); setQMarks(mcq[1]); }
   };
 
   const choosePattern = (id) => {
@@ -184,7 +215,7 @@ export default function ConfigStep({ onGenerate, onSaveBlueprint, initial, sylla
     (isCompetitive || syllabus.chapterIds.length)
   );
 
-  const ready = syllabusReady && balanced;
+  const ready = syllabusReady && balanced && !noneForClass;
 
   const buildConfig = () => {
     const activePattern = EXAM_PATTERNS.find((p) => p.id === pattern);
@@ -249,12 +280,20 @@ export default function ConfigStep({ onGenerate, onSaveBlueprint, initial, sylla
             Test type
           </h2>
           <p style={{ margin: "5px 0 14px", fontSize: 13, color: "#64748B" }}>
-            Sets the marks and the blueprint. You can still change both.
+            {locked
+              ? "Set by the Principal Admin. The marks and question mix are fixed."
+              : "Sets the marks and the blueprint. You can still change both."}
           </p>
 
           <p style={{ margin: "0 0 9px", fontSize: 11, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase", color: "#94A3B8" }}>
             School assessment
           </p>
+          {noneForClass && (
+            <p style={{ margin: "0 0 12px", padding: "10px 12px", borderRadius: 10, fontSize: 13, background: "#FFFBEB", border: "1px solid #FDE68A", color: "#92400E" }}>
+              No test formats are set for this class yet. Ask the Principal Admin to add one.
+            </p>
+          )}
+          {!noneForClass && (<>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
             {school.map((t) => {
               const on = t.id === testType;
@@ -271,10 +310,12 @@ export default function ConfigStep({ onGenerate, onSaveBlueprint, initial, sylla
             })}
           </div>
 
+          {competitive.length > 0 && (
           <p style={{ margin: "16px 0 9px", fontSize: 11, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase", color: "#94A3B8" }}>
             Competitive practice
           </p>
-          {competitive.map((t) => {
+          )}
+          {competitive.length > 0 && competitive.map((t) => {
             const on = t.id === testType;
             return (
               <button key={t.id} type="button" onClick={() => chooseType(t.id)} aria-pressed={on}
@@ -300,7 +341,9 @@ export default function ConfigStep({ onGenerate, onSaveBlueprint, initial, sylla
             </div>
           )}
 
-          {isCompetitive && (
+          </>)}
+
+          {isCompetitive && !locked && (
             <div style={{ marginTop: 14 }}>
               <label htmlFor="pattern" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#475569", marginBottom: 6 }}>
                 Exam pattern
@@ -400,9 +443,9 @@ export default function ConfigStep({ onGenerate, onSaveBlueprint, initial, sylla
                 ].map(([label, value, set]) => (
                   <div key={label}>
                     <label htmlFor={`c-${label}`} style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#475569", marginBottom: 6 }}>{label}</label>
-                    <input id={`c-${label}`} value={value} inputMode="numeric"
+                    <input id={`c-${label}`} value={value} inputMode="numeric" readOnly={locked}
                       onChange={(e) => set(Math.max(0, Number(e.target.value) || 0))}
-                      style={{ ...numberBox, width: "100%", boxSizing: "border-box" }} />
+                      style={{ ...numberBox, width: "100%", boxSizing: "border-box", ...(locked ? lockedBox : {}) }} />
                   </div>
                 ))}
               </div>
@@ -420,7 +463,9 @@ export default function ConfigStep({ onGenerate, onSaveBlueprint, initial, sylla
           ) : (
             <>
               <p style={{ margin: "5px 0 16px", fontSize: 13, color: "#64748B" }}>
-                How many of each question type, and what each one is worth.
+                {locked
+                  ? "The school's format for this test. Fixed by the Principal Admin."
+                  : "How many of each question type, and what each one is worth."}
               </p>
               <div style={{ overflowX: "auto" }}>
                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, minWidth: 440 }}>
@@ -449,11 +494,13 @@ export default function ConfigStep({ onGenerate, onSaveBlueprint, initial, sylla
                           </td>
                           <td style={{ textAlign: "center", padding: "11px 8px" }}>
                             <input value={r.count} inputMode="numeric" aria-label={`Number of ${r.label} questions`}
-                              onChange={(e) => setRow(r.id, "count", e.target.value)} style={numberBox} />
+                              readOnly={locked} onChange={(e) => setRow(r.id, "count", e.target.value)}
+                              style={locked ? { ...numberBox, ...lockedBox } : numberBox} />
                           </td>
                           <td style={{ textAlign: "center", padding: "11px 8px" }}>
                             <input value={r.each} inputMode="numeric" aria-label={`Marks per ${r.label} question`}
-                              onChange={(e) => setRow(r.id, "each", e.target.value)} style={numberBox} />
+                              readOnly={locked} onChange={(e) => setRow(r.id, "each", e.target.value)}
+                              style={locked ? { ...numberBox, ...lockedBox } : numberBox} />
                           </td>
                           <td style={{ textAlign: "right", padding: "11px 0 11px 8px", fontWeight: 600 }}>
                             {r.count * r.each}
@@ -528,6 +575,7 @@ export default function ConfigStep({ onGenerate, onSaveBlueprint, initial, sylla
             }}>
             Generate paper
           </button>
+          {!locked && (
           <button type="button" onClick={() => onSaveBlueprint?.(buildConfig())} disabled={!balanced}
             style={{
               minHeight: 48, padding: "14px 20px", borderRadius: 12, fontSize: 13, fontWeight: 700,
@@ -536,6 +584,7 @@ export default function ConfigStep({ onGenerate, onSaveBlueprint, initial, sylla
             }}>
             Save as blueprint
           </button>
+          )}
           {!syllabusReady && (
             <span style={{ fontSize: 12, color: "#94A3B8" }}>
               {isCompetitive
@@ -544,9 +593,11 @@ export default function ConfigStep({ onGenerate, onSaveBlueprint, initial, sylla
             </span>
           )}
         </div>
+        {!locked && (
         <p style={{ margin: 0, fontSize: 11.5, color: "#94A3B8" }}>
           Saved blueprints appear below this screen next time, so a repeat paper takes two clicks.
         </p>
+        )}
       </div>
     </div>
   );

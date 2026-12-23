@@ -557,14 +557,38 @@ export async function fetchMonthlyMarks(month, subject) {
  * built-in defaults, which is better than a Configure step that will not
  * draw because a lookup failed.
  */
-export async function fetchExamBlueprints() {
+export async function fetchExamBlueprints(classId) {
   try {
-    const data = await request("/api/v1/exam-blueprints");
-    if (!data || !Array.isArray(data.testTypes) || data.testTypes.length === 0) return null;
-    return { testTypes: data.testTypes, examPatterns: data.examPatterns ?? [] };
+    const qs = classId ? `?class_id=${encodeURIComponent(classId)}` : "";
+    const data = await request(`/api/v1/exam-blueprints${qs}`);
+    if (!data || !Array.isArray(data.testTypes)) return null;
+    return {
+      testTypes: data.testTypes,
+      examPatterns: data.examPatterns ?? [],
+      locked: Boolean(data.locked),
+      // The school has formats, only none for this class.
+      noneForClass: data.testTypes.length === 0 && Boolean(data.schoolConfigured),
+    };
   } catch {
     return null;
   }
+}
+
+/**
+ * Which features this school has switched on, e.g. { faculty_auto_test: true }.
+ *
+ * Asked once per page load. A failed lookup reads as "everything on", which
+ * is what every school had before the switch existed; the backend still
+ * refuses a feature that is really off.
+ */
+let featuresPromise = null;
+export function fetchSchoolFeatures() {
+  if (!featuresPromise) {
+    featuresPromise = request("/api/v1/school-features")
+      .then((d) => (d && typeof d === "object" ? d : {}))
+      .catch(() => { featuresPromise = null; return {}; });
+  }
+  return featuresPromise;
 }
 
 // ── Lesson plan items: sub-topics and activities ────────────────────────────

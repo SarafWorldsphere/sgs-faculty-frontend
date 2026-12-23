@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSchool, schoolLogo } from "@saraswati/tenant-kit";
 import { useAuth } from "@/context/AuthContext";
-import { LOGIN_URL } from "@/lib/api";
+import { LOGIN_URL, fetchSchoolFeatures } from "@/lib/api";
 
 const navItems = [
   {
@@ -115,6 +115,8 @@ const navItems = [
     label: "Auto Test",
     href: "/dashboard/auto-test",
     badge: "AI",
+    // Hidden for a school that has Auto Test switched off (platform.tenant_features).
+    feature: "faculty_auto_test",
     icon: (
       <svg className="w-[18px] h-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
@@ -163,6 +165,15 @@ export default function Sidebar({ isOpen, onClose }) {
   const { logout } = useAuth();
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [features, setFeatures] = useState({});
+
+  useEffect(() => {
+    let alive = true;
+    fetchSchoolFeatures().then((f) => { if (alive) setFeatures(f); });
+    return () => { alive = false; };
+  }, []);
+
+  const items = navItems.filter((item) => !item.feature || features[item.feature] !== false);
 
   const handleLogout = async () => {
     setLoggingOut(true);
@@ -206,11 +217,11 @@ export default function Sidebar({ isOpen, onClose }) {
             Main Menu
           </p>
 
-          {navItems.map((item, idx) => {
+          {items.map((item, idx) => {
             const isActive = item.href === "/dashboard"
               ? pathname === "/dashboard"
               : pathname.startsWith(item.href);
-            const isFirstAI = item.badge === "AI" && (idx === 0 || navItems[idx - 1].badge !== "AI");
+            const isFirstAI = item.badge === "AI" && (idx === 0 || items[idx - 1].badge !== "AI");
 
             return (
               <div key={item.label}>

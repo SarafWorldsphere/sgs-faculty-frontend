@@ -44,7 +44,7 @@ function Head({ title, hint, right }) {
   );
 }
 
-export default function SavedPapers({ refreshKey, onPrint, onUseBlueprint }) {
+export default function SavedPapers({ refreshKey, onPrint, onUseBlueprint, showBlueprints = true }) {
   const [papers, setPapers]   = useState([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId]   = useState(null);
@@ -138,6 +138,8 @@ export default function SavedPapers({ refreshKey, onPrint, onUseBlueprint }) {
         )}
       </div>
 
+      {/* Hidden when the school's formats are locked: there is nothing to reshape. */}
+      {showBlueprints && (
       <div style={{ ...card, flex: "1 1 300px", minWidth: 0 }}>
         <Head
           title="Saved blueprints"
@@ -174,6 +176,7 @@ export default function SavedPapers({ refreshKey, onPrint, onUseBlueprint }) {
           paper, not school data.
         </p>
       </div>
+      )}
 
       <ConfirmDialog
         isOpen={!!target}
